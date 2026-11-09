@@ -1,7 +1,7 @@
 import { save } from '@tauri-apps/plugin-dialog'
 import { format } from 'date-fns'
 import { useState } from 'react'
-import { exportTextTo, isTauri } from '../lib/persistence'
+import { exportTextTo, getExportDir, isTauri } from '../lib/persistence'
 import { weekRange, weeklyReport, weeklyReportCSV } from '../lib/report'
 import { useStore } from '../store/workspace'
 import type { Task } from '../types'
@@ -19,20 +19,50 @@ export function ReportView() {
 
   const range = weekRange(offset)
   const report = weeklyReport(ws, range)
+  const fileName = `workbench-weekly-${range.start}.csv`
 
+  const joinExportPath = (dir: string) =>
+    `${dir}${dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\'}${fileName}`
+
+  // 直接写数据目录，绕开系统文件夹的权限限制
   const handleExport = async () => {
     if (!isTauri) {
       notify('浏览器预览模式不支持导出文件', 'info')
       return
     }
     try {
+      const dir = await getExportDir()
+      const result = await exportTextTo(joinExportPath(dir), weeklyReportCSV(ws, range))
+      notify(`周报已保存到 ${result.path}`, 'success')
+    } catch (error) {
+      notify(`导出失败：${String(error)}`, 'error')
+    }
+  }
+
+  const handleSaveAs = async () => {
+    if (!isTauri) {
+      notify('浏览器预览模式不支持导出文件', 'info')
+      return
+    }
+    try {
+      let defaultPath = fileName
+      try {
+        defaultPath = joinExportPath(await getExportDir())
+      } catch {
+        // 取不到导出目录就用文件名，让系统对话框自己选
+      }
       const target = await save({
-        defaultPath: `workbench-weekly-${range.start}.csv`,
+        defaultPath,
         filters: [{ name: 'CSV 表格', extensions: ['csv'] }],
       })
       if (!target) return
-      const saved = await exportTextTo(target, weeklyReportCSV(ws, range))
-      notify(`周报已导出到 ${saved}`, 'success')
+      const result = await exportTextTo(target, weeklyReportCSV(ws, range))
+      notify(
+        result.fallback
+          ? `原位置没有写入权限，周报已改存到 ${result.path}`
+          : `周报已导出到 ${result.path}`,
+        'success',
+      )
     } catch (error) {
       notify(`导出失败：${String(error)}`, 'error')
     }
@@ -46,7 +76,15 @@ export function ReportView() {
           <span className="muted">按项目汇总每周完成的任务</span>
         </div>
         <div className="topbar-actions">
-          <button type="button" className="btn primary" onClick={() => void handleExport()}>
+          <button type="button" className="btn ghost" onClick={() => void handleSaveAs()}>
+            另存为…
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => void handleExport()}
+            title="直接保存到数据目录的 exports，不受系统文件夹权限影响"
+          >
             导出 CSV
           </button>
         </div>

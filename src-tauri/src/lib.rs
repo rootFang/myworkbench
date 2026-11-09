@@ -55,6 +55,7 @@ pub fn run() {
             storage::save_workspace,
             storage::export_workspace,
             storage::export_text_file,
+            storage::export_dir,
             storage::import_workspace,
             storage::open_data_dir,
             storage::data_path,

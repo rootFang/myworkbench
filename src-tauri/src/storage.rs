@@ -20,6 +20,13 @@ pub struct LoadResult {
     pub note: Option<String>,
 }
 
+#[derive(Serialize)]
+pub struct TextExportResult {
+    pub path: String,
+    /// true 表示原位置不可写，已自动改存到数据目录
+    pub fallback: bool,
+}
+
 /// 便携模式：exe 同目录存在 portable.txt 时返回该目录。
 pub(crate) fn portable_root() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -185,13 +192,51 @@ pub fn export_workspace(json: String, path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn export_text_file(path: String, contents: String) -> Result<String, String> {
-    let target = PathBuf::from(&path);
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+pub fn export_dir(app: AppHandle) -> Result<String, String> {
+    let dir = data_dir(&app)?.join("exports");
+    fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    Ok(dir.display().to_string())
+}
+
+fn write_text(path: &Path, contents: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
     }
-    fs::write(&target, contents.as_bytes()).map_err(|e| format!("写入文件失败: {e}"))?;
-    Ok(target.display().to_string())
+    fs::write(path, contents.as_bytes())
+}
+
+/// 导出 CSV 等文本。目标位置没有写权限时，自动改存到数据目录的 exports\，
+/// 并把实际路径返回给前端提示，避免用户只看到一句「拒绝访问」。
+#[tauri::command]
+pub fn export_text_file(
+    app: AppHandle,
+    path: String,
+    contents: String,
+) -> Result<TextExportResult, String> {
+    let target = PathBuf::from(&path);
+    match write_text(&target, &contents) {
+        Ok(()) => Ok(TextExportResult {
+            path: target.display().to_string(),
+            fallback: false,
+        }),
+        Err(error) => {
+            let dir = data_dir(&app)?.join("exports");
+            fs::create_dir_all(&dir).map_err(|e| format!("创建备用导出目录失败: {e}"))?;
+            let name = target
+                .file_name()
+                .and_then(|value| value.to_str())
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("workbench-report.csv");
+            let fallback = dir.join(name);
+            write_text(&fallback, &contents).map_err(|e| {
+                format!("原位置无写入权限（{error}），备用位置也写入失败：{e}")
+            })?;
+            Ok(TextExportResult {
+                path: fallback.display().to_string(),
+                fallback: true,
+            })
+        }
+    }
 }
 
 #[tauri::command]

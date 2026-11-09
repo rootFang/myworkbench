@@ -149,14 +149,26 @@ export async function openDataDir(): Promise<void> {
   await invoke('open_data_dir')
 }
 
+/** 数据目录下的 exports，始终可写，用于避开系统文件夹权限限制。 */
+export async function getExportDir(): Promise<string> {
+  if (!isTauri) return ''
+  return invoke<string>('export_dir')
+}
+
 export async function exportWorkspaceTo(ws: Workspace, path: string): Promise<string> {
   await flush()
   return invoke<string>('export_workspace', { json: JSON.stringify(ws), path })
 }
 
+export interface TextExportResult {
+  path: string
+  /** true 表示原位置没有写权限，已自动改存到数据目录 */
+  fallback: boolean
+}
+
 /** 导出报表等纯文本文件（CSV 自带 BOM）。 */
-export async function exportTextTo(path: string, contents: string): Promise<string> {
-  return invoke<string>('export_text_file', { path, contents })
+export async function exportTextTo(path: string, contents: string): Promise<TextExportResult> {
+  return invoke<TextExportResult>('export_text_file', { path, contents })
 }
 
 export async function importWorkspaceFrom(path: string): Promise<Workspace> {
