@@ -5,6 +5,7 @@ import { BoardView } from './components/BoardView'
 import { CalendarView } from './components/CalendarView'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ProjectListView, SmartListView } from './components/ListView'
+import { ReportView } from './components/ReportView'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
 import { TaskDrawer } from './components/TaskDrawer'
@@ -50,7 +51,7 @@ function EmptyWorkspace() {
         <i />
       </div>
       <h2>从一个项目开始</h2>
-      <p>项目就是一个看板。新建项目后，你可以拖拽卡片在「待办 / 进行中 / 已完成」之间流转。</p>
+      <p>项目就是一块看板。新建后，你可以拖拽卡片在「待办 / 进行中 / 已完成」之间流转。</p>
       <button type="button" className="btn primary" onClick={addProject}>
         + 新建项目
       </button>
@@ -136,6 +137,8 @@ export default function App() {
           <div className="splash">正在读取本地数据…</div>
         ) : activeModule === 'timesheet' ? (
           <TimesheetView />
+        ) : activeModule === 'report' ? (
+          <ReportView />
         ) : activeSmart ? (
           <div className="project-area">
             <SmartHeader view={activeSmart} />

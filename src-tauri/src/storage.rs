@@ -185,6 +185,16 @@ pub fn export_workspace(json: String, path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn export_text_file(path: String, contents: String) -> Result<String, String> {
+    let target = PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+    }
+    fs::write(&target, contents.as_bytes()).map_err(|e| format!("写入文件失败: {e}"))?;
+    Ok(target.display().to_string())
+}
+
+#[tauri::command]
 pub fn import_workspace(app: AppHandle, path: String) -> Result<String, String> {
     let text = fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {e}"))?;
     let value: serde_json::Value =

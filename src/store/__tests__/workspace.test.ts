@@ -101,4 +101,51 @@ describe('workspace store', () => {
   it('空标题不创建任务', () => {
     expect(state().addTask('c1', '   ')).toBeNull()
   })
+
+  it('新增任务可带周期，缺日期时以今天为锚点', () => {
+    const id = state().addTask('c1', '周会', null, null, {
+      repeat: { freq: 'weekly', interval: 1, weekdays: [] },
+    })
+    const created = task(id as string)
+    expect(created?.dueDate).toBeTruthy()
+    expect(created?.repeat?.freq).toBe('weekly')
+    expect(created?.repeat?.weekdays).toHaveLength(1)
+  })
+
+  it('完成周期任务后自动生成下一次，并移走重复规则', () => {
+    const id = state().addTask('c1', '每周同步', '2099-01-05', '10:00', {
+      repeat: { freq: 'weekly', interval: 1, weekdays: [1] },
+    }) as string
+
+    state().toggleComplete(id)
+
+    const done = task(id)
+    expect(done?.completedAt).not.toBeNull()
+    expect(done?.repeat).toBeNull()
+    expect(done?.seriesId).toBe(id)
+
+    const next = state().ws.tasks.find((item) => item.id !== id && item.seriesId === id)
+    expect(next).toBeTruthy()
+    expect(next?.dueDate).toBe('2099-01-12')
+    expect(next?.columnId).toBe('c1')
+    expect(next?.repeat?.freq).toBe('weekly')
+  })
+
+  it('拖进完成列同样会生成下一次', () => {
+    const id = state().addTask('c1', '双周会', '2099-01-05', null, {
+      repeat: { freq: 'weekly', interval: 2, weekdays: [1] },
+    }) as string
+
+    state().moveTask(id, 'c3', 0)
+
+    const next = state().ws.tasks.find((item) => item.id !== id && item.seriesId === id)
+    expect(next?.dueDate).toBe('2099-01-19')
+  })
+
+  it('直接添加到完成列的任务不会保留周期', () => {
+    const id = state().addTask('c3', '已完成任务', '2099-01-05', null, {
+      repeat: { freq: 'weekly', interval: 1, weekdays: [1] },
+    }) as string
+    expect(task(id)?.repeat).toBeNull()
+  })
 })

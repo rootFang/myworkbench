@@ -1,9 +1,11 @@
 import { format } from 'date-fns'
 import { useEffect, useRef, useState } from 'react'
+import { todayISO } from '../lib/dates'
+import { repeatEquals, weekdayOf } from '../lib/repeat'
 import { sortedColumns } from '../lib/selectors'
 import { useStore } from '../store/workspace'
-import type { Priority } from '../types'
-import { DateField, PriorityPicker, TagPicker } from './fields'
+import type { Priority, RepeatRule } from '../types'
+import { DateField, PriorityPicker, RepeatPicker, TagPicker } from './fields'
 
 function formatTime(iso: string): string {
   return format(new Date(iso), 'M月d日 HH:mm')
@@ -30,6 +32,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
   const [dueTime, setDueTime] = useState<string | null>(task?.dueTime ?? null)
   const [columnId, setColumnId] = useState(task?.columnId ?? '')
   const [tagIds, setTagIds] = useState<string[]>(task?.tagIds ?? [])
+  const [repeat, setRepeat] = useState<RepeatRule | null>(task?.repeat ?? null)
 
   // 新建的占位任务：打开时直接全选标题，方便覆盖输入
   useEffect(() => {
@@ -47,6 +50,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
       dueDate !== task.dueDate ||
       dueTime !== task.dueTime ||
       columnId !== task.columnId ||
+      !repeatEquals(repeat, task.repeat) ||
       !sameTags(tagIds, task.tagIds)
     : false
 
@@ -81,11 +85,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
       return
     }
 
-    if (columnId && columnId !== latest.columnId) {
-      const order = current.tasks.filter((t) => t.columnId === columnId && t.id !== latest.id).length
-      moveTask(latest.id, columnId, order)
-    }
-
+    // 先写入字段，再移动列：拖入完成列时，下一次周期任务会基于最新日期计算
     updateTask(latest.id, {
       title: title.trim(),
       notes,
@@ -93,7 +93,16 @@ function DrawerInner({ taskId }: { taskId: string }) {
       dueDate,
       dueTime,
       tagIds,
+      // 未完成时先写入规则，移动完成列时由 moveTask 生成下一次并清理规则
+      repeat: latest.completedAt && done ? null : repeat,
     })
+
+    if (columnId && columnId !== latest.columnId) {
+      const current = useStore.getState().ws
+      const order = current.tasks.filter((t) => t.columnId === columnId && t.id !== latest.id).length
+      moveTask(latest.id, columnId, order)
+    }
+
     closeDrawer()
   }
 
@@ -180,10 +189,42 @@ function DrawerInner({ taskId }: { taskId: string }) {
               date={dueDate}
               time={dueTime}
               onChange={(patch) => {
-                if (patch.dueDate !== undefined) setDueDate(patch.dueDate)
+                if (patch.dueDate !== undefined) {
+                  const nextDate = patch.dueDate
+                  setDueDate(nextDate)
+                  // 每周规则还没手动改过星期时，跟着截止日期走
+                  if (
+                    nextDate &&
+                    repeat?.freq === 'weekly' &&
+                    repeat.weekdays.length === 1 &&
+                    dueDate &&
+                    repeat.weekdays[0] === weekdayOf(dueDate)
+                  ) {
+                    setRepeat({ ...repeat, weekdays: [weekdayOf(nextDate)] })
+                  }
+                }
                 if (patch.dueTime !== undefined) setDueTime(patch.dueTime)
               }}
             />
+          </div>
+
+          <div className="field">
+            <span className="field-label">重复</span>
+            {done ? (
+              <p className="field-note">
+                {task.seriesId ? '本次完成后，下一次已自动排期。' : '已完成的任务不再重复。'}
+              </p>
+            ) : (
+              <RepeatPicker
+                value={repeat}
+                dueDate={dueDate}
+                onChange={(rule) => {
+                  // 周期任务需要锚点日期，没有就默认今天
+                  if (rule && !dueDate) setDueDate(todayISO())
+                  setRepeat(rule)
+                }}
+              />
+            )}
           </div>
 
           <div className="field">

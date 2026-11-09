@@ -23,6 +23,8 @@ export function makeWorkspace(): Workspace {
     createdAt: now,
     updatedAt: now,
     completedAt: null as string | null,
+    repeat: null as Workspace['tasks'][number]['repeat'],
+    seriesId: null as string | null,
   }
 
   const tasks = [
@@ -76,7 +78,7 @@ export function makeWorkspace(): Workspace {
   ]
 
   return {
-    version: 1,
+    version: 2,
     projects: [{ id: projectId, name: '测试项目', color: '#4C6FFF', order: 1024, view: 'board' }],
     columns,
     tasks,

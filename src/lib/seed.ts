@@ -2,11 +2,12 @@ import type { Column, Project, Tag, Task, Workspace } from '../types'
 import { addDaysISO, todayISO } from './dates'
 import { uid } from './id'
 import { ORDER_STEP } from './order'
+import { makeRepeatRule } from './repeat'
 import { emptyTimesheet } from './worktime'
 
 export function emptyWorkspace(): Workspace {
   return {
-    version: 1,
+    version: 2,
     projects: [],
     columns: [],
     tasks: [],
@@ -46,6 +47,7 @@ export function createSeedWorkspace(): Workspace {
   const meetingTag: Tag = { id: uid('tag'), name: '会议', color: '#8B5CF6' }
   const readingTag: Tag = { id: uid('tag'), name: '阅读', color: '#10B981' }
 
+  const today = todayISO()
   const base = {
     projectId,
     notes: '',
@@ -55,6 +57,8 @@ export function createSeedWorkspace(): Workspace {
     createdAt: now,
     updatedAt: now,
     completedAt: null as string | null,
+    repeat: null as Task['repeat'],
+    seriesId: null as string | null,
   }
 
   const tasks: Task[] = [
@@ -66,8 +70,9 @@ export function createSeedWorkspace(): Workspace {
       order: ORDER_STEP,
       priority: 2,
       tagIds: [meetingTag.id],
-      dueDate: todayISO(),
+      dueDate: today,
       dueTime: '10:00',
+      repeat: makeRepeatRule('weekly', today),
     },
     {
       ...base,
@@ -76,7 +81,7 @@ export function createSeedWorkspace(): Workspace {
       title: '报销上月差旅',
       order: ORDER_STEP * 2,
       priority: 3,
-      dueDate: addDaysISO(todayISO(), -2),
+      dueDate: addDaysISO(today, -2),
     },
     {
       ...base,
@@ -95,7 +100,7 @@ export function createSeedWorkspace(): Workspace {
       title: '给登录页补上空状态',
       order: ORDER_STEP,
       priority: 1,
-      dueDate: addDaysISO(todayISO(), 1),
+      dueDate: addDaysISO(today, 1),
     },
     {
       ...base,
@@ -109,7 +114,7 @@ export function createSeedWorkspace(): Workspace {
   ]
 
   return {
-    version: 1,
+    version: 2,
     projects: [project],
     columns,
     tasks,

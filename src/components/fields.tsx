@@ -1,8 +1,17 @@
 import { useRef, useState } from 'react'
 import { PRIORITY_COLOR, PRIORITY_LABEL } from '../lib/constants'
 import { addDaysISO, nextMondayISO, todayISO } from '../lib/dates'
+import {
+  REPEAT_FREQ_LABEL,
+  REPEAT_FREQ_UNIT,
+  clampInterval,
+  makeRepeatRule,
+  normalizeWeekdays,
+  repeatSummary,
+  weekdayLabel,
+} from '../lib/repeat'
 import { useStore } from '../store/workspace'
-import type { Priority } from '../types'
+import type { Priority, RepeatFreq, RepeatRule } from '../types'
 import { TimePicker } from './TimePicker'
 
 const PRIORITIES: Priority[] = [0, 1, 2, 3]
@@ -103,6 +112,109 @@ export function DateField({
               取消时间
             </button>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const REPEAT_FREQS: RepeatFreq[] = ['daily', 'weekly', 'monthly']
+
+export function RepeatPicker({
+  value,
+  dueDate,
+  onChange,
+}: {
+  value: RepeatRule | null
+  dueDate: string | null
+  onChange: (rule: RepeatRule | null) => void
+}) {
+  const anchor = dueDate ?? todayISO()
+
+  const choose = (freq: RepeatFreq | 'none') => {
+    if (freq === 'none') {
+      onChange(null)
+      return
+    }
+    if (value?.freq === freq) return
+    onChange(makeRepeatRule(freq, anchor, value?.interval ?? 1))
+  }
+
+  const toggleWeekday = (day: number) => {
+    if (!value) return
+    const included = value.weekdays.includes(day)
+    const weekdays = included
+      ? value.weekdays.filter((item) => item !== day)
+      : [...value.weekdays, day]
+    if (weekdays.length === 0) return
+    onChange({ ...value, weekdays: normalizeWeekdays(weekdays) })
+  }
+
+  return (
+    <div className="repeat-picker">
+      <div className="segmented repeat-freq">
+        <button
+          type="button"
+          className={value === null ? 'on' : ''}
+          onClick={() => choose('none')}
+        >
+          不重复
+        </button>
+        {REPEAT_FREQS.map((freq) => (
+          <button
+            key={freq}
+            type="button"
+            className={value?.freq === freq ? 'on' : ''}
+            onClick={() => choose(freq)}
+          >
+            {REPEAT_FREQ_LABEL[freq]}
+          </button>
+        ))}
+      </div>
+
+      {value && (
+        <div className="repeat-detail">
+          <div className="repeat-interval">
+            <span>每</span>
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={value.interval}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  interval: Math.max(1, Math.min(365, Number(event.target.value) || 1)),
+                })
+              }
+              onBlur={(event) =>
+                onChange({
+                  ...value,
+                  interval: clampInterval(Number(event.target.value), value.freq),
+                })
+              }
+              aria-label="重复间隔"
+            />
+            <span>{REPEAT_FREQ_UNIT[value.freq]}</span>
+            <span className="repeat-summary">· {repeatSummary(value)}</span>
+          </div>
+
+          {value.freq === 'weekly' && (
+            <div className="weekday-chips" role="group" aria-label="重复的星期">
+              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  className={value.weekdays.includes(day) ? 'on' : ''}
+                  onClick={() => toggleWeekday(day)}
+                >
+                  {weekdayLabel(day)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <p className="repeat-hint">完成一次后，自动生成下一次任务。</p>
         </div>
       )}
     </div>

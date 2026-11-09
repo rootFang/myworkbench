@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.1.0 · 2026-11-08 · 面向 Windows 的本地待办 + 工时工作台
+> 版本 0.2.0 · 2026-11-09 · 面向 Windows 的本地待办 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -11,8 +11,9 @@
 
 一个**单用户、本地优先**的桌面工作台，解决两件事：
 
-1. **任务管理**：看板 / 列表 / 日历三视图，拖拽改状态与顺序
+1. **任务管理**：看板 / 列表 / 日历三视图，拖拽改状态与顺序；支持每天/每周/每月重复
 2. **工时统计**：每日打卡，自动计算月度工时、缺口与加班
+3. **周报**：按项目汇总每周完成情况，导出 CSV
 
 ### 1.2 设计约束
 
@@ -26,7 +27,7 @@
 
 ### 1.3 非目标（v1）
 
-云同步、多人协作、移动端、提醒推送、子任务、重复任务、全文搜索、富文本。
+云同步、多人协作、移动端、提醒推送、子任务、全文搜索、富文本。
 
 ---
 
@@ -95,6 +96,9 @@ src/                        前端
 │  ├─ selectors.ts          分组、智能视图、计数
 │  ├─ order.ts              列内排序算法
 │  ├─ dates.ts              本地日期、截止文案
+│  ├─ repeat.ts             周期规则、下一次日期
+│  ├─ recurrence.ts         完成后生成下一次任务
+│  ├─ report.ts             周报聚合与 CSV
 │  ├─ worktime.ts           工时计算（纯函数）
 │  ├─ seed.ts               空库与示例数据
 │  └─ constants.ts          颜色、文案常量
@@ -104,6 +108,7 @@ src/                        前端
 │  ├─ CalendarView.tsx      月历
 │  ├─ TaskDrawer.tsx        任务详情（草稿 + 保存）
 │  ├─ TimesheetView.tsx     工时月视图 + 打卡弹窗
+│  ├─ ReportView.tsx        周报 + CSV 导出
 │  ├─ TimePicker.tsx        24 小时时间选择器
 │  ├─ fields.tsx            优先级 / 日期 / 标签
 │  ├─ Sidebar/Topbar/...    外壳组件
@@ -125,7 +130,7 @@ src-tauri/src/              Rust
 
 ```ts
 interface Workspace {
-  version: number                     // 当前为 1，预留迁移
+  version: number                     // 当前为 2
   projects: Project[]
   columns: Column[]                   // 每列 isDone 标记完成列
   tasks: Task[]
@@ -148,6 +153,14 @@ interface Task {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  repeat: RepeatRule | null           // 周期规则；完成后转移到下一次
+  seriesId: string | null             // 同一周期系列共享 ID
+}
+
+interface RepeatRule {
+  freq: 'daily' | 'weekly' | 'monthly'
+  interval: number                    // 每 N 天/周/月
+  weekdays: number[]                  // 1=周一 … 7=周日，仅 weekly 使用
 }
 
 interface Timesheet {
@@ -165,6 +178,8 @@ interface Timesheet {
 | `dueDate` 与 `dueTime` 分离 | 兼容「只设日期」的旧数据，时间可为空 |
 | `order` 用整数步长 | 计算简单、可读；插入时重排目标列（见 §6.4） |
 | 完成状态落在 `columnId` + `completedAt` | 列表达流程状态，时间戳用于「已完成」视图排序 |
+| 周期规则只存在任务上 | 不单独建「重复系列」表，完成时把规则复制给下一条，模型最小 |
+| 周报实时聚合 | 不落库，按 `completedAt` 现算，避免报表与任务数据不一致 |
 | 日期用本地字符串 | 避免 UTC 偏移导致「今天」错位 |
 | `version` 字段 | 为后续 schema 迁移留入口；当前靠 `normalize()` 补默认值 |
 
@@ -174,6 +189,7 @@ interface Timesheet {
 
 - 缺 `timesheet` → 补空结构
 - 缺 `dueTime` → 补 `null`
+- 缺 `repeat` / `seriesId` → 补 `null`，并校验 `freq` / `interval` / `weekdays`
 - 缺 `settings` 字段 → 补默认值
 - 非法 theme / smartView → 回落默认
 
@@ -273,6 +289,28 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 启动时按当前显示器夹紧尺寸；坐标若已出屏则保持居中，避免换显示器后窗口不可见
 - 最小尺寸 960×640，低于此值不恢复
 
+### 6.8 周期任务
+
+**模型**：规则存在当前任务上（`repeat`），不预生成未来实例；同一系列用 `seriesId` 追溯。
+
+**完成时**（勾选 / 拖入完成列 / 详情改状态都走同一条链路）：
+
+1. 当前任务写入 `completedAt`，`seriesId` 保留，`repeat` 清空
+2. `spawnNextTask()` 取看板第一个未完成列，生成下一条任务：标题、备注、优先级、标签不变，`dueDate` 按规则前进
+3. `nextOccurrenceAfter()` 会从原日期连续前进到「今天之后」，避免补做旧任务时立刻又出现一条逾期任务
+
+**每周计算**：以周一为一周起点，`weekdays` 可多选；间隔 N 周时，只在「相对基准周的第 N 周」里取下一个匹配的星期。月末用 `addMonths` 自然夹紧（1/31 → 2/28）。
+
+**取舍**：完成实例不再保留规则，避免用户把它拖出完成列再拖回来时重复生成。
+
+### 6.9 周报
+
+- 时间范围：周一 00:00 至周日 24:00（本地时区），按 `completedAt` 落日期
+- 聚合：按 `projectId` 分组，项目顺序沿用侧栏 `order`；组内按完成时间升序
+- 指标：总数、涉及项目数、日均（总数 / 7）
+- 导出：`lib/report.ts` 生成带 BOM 的 UTF-8 CSV（CRLF），Rust 侧 `export_text_file` 直接写文本，不做 JSON 校验
+- CSV 两段式：明细表 + 项目完成数汇总，便于 Excel 直接透视
+
 ---
 
 ## 7. 前端状态与组件
@@ -283,7 +321,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 
 - 数据：`ws`
 - UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`settingsOpen`、`confirm`、`toast`
-- 动作：项目/列/任务 CRUD、拖拽移动、标签、工时打卡、导入导出、清空
+- 动作：项目/列/任务 CRUD、拖拽移动、周期规则、标签、工时打卡、周报导出、导入导出、清空
 
 所有写动作走 `commit(next)`：先 `set`，再 `scheduleSave`，保证 UI 与磁盘一致。
 
@@ -291,7 +329,8 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 
 - 抽屉用本地 `useState` 初始化草稿，编辑不写 store
 - `dirty` 由草稿与库中任务逐字段比较得出
-- 保存：列变化 → `moveTask`；其余字段 → `updateTask`；随后关闭
+- 保存：先用 `updateTask` 写入字段，再按需 `moveTask` 处理列变化；随后关闭
+- 先写字段再移动列，保证「改日期 + 标记完成」时下一次周期任务按新日期计算
 - 关闭（× / 取消 / Esc / 遮罩）在 dirty 时弹确认
 - 完成状态与「状态」列联动，避免两套事实源
 
@@ -333,9 +372,9 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 产物 | 路径 | 说明 |
 |---|---|---|
-| 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 6.8 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.1.0_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.1.0.zip` | exe + `portable.txt` + 说明 |
+| 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
+| 安装包 | `.../bundle/nsis/Workbench_0.2.0_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.2.0.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -345,7 +384,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（5 个文件 / 47 项） | 排序、日期、智能视图、工时、store 动作 |
+| 纯逻辑 | vitest（7 个文件 / 66 项） | 排序、日期、智能视图、工时、周期规则、周报、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -357,7 +396,9 @@ npx tauri build                      # exe + NSIS 安装包
 - `dates`：时区、跨月、逾期、时间点、月网格
 - `selectors`：智能视图过滤与排序
 - `worktime`：8 点截断、午休/晚饭扣除、周末豁免、缺口
-- `store`：拖拽落位、完成归位、删列迁移、草稿保存
+- `repeat`：星期、双周、跨月、补做跳过
+- `report`：周区间、按项目分组、CSV 转义与汇总
+- `store`：拖拽落位、完成归位、周期任务生成、删列迁移、草稿保存
 
 ---
 
@@ -404,7 +445,7 @@ npx tauri build                      # exe + NSIS 安装包
 | 8 | 未签名 | 安装/运行有安全提示 | 代码签名证书 |
 | 9 | 无自动更新 | 升级需手动替换 | Tauri updater |
 | 10 | 数据无加密 | 本机其他账户可见 | 视需求加密 |
-| 11 | 无搜索/子任务/重复任务 | 功能边界 | 见演进路线 |
+| 11 | 无搜索/子任务；周期规则无结束条件 | 功能边界 | 见演进路线 |
 
 ---
 
@@ -427,10 +468,11 @@ npx tauri build                      # exe + NSIS 安装包
 
 **v2（能力扩展）**
 
-- 子任务、重复任务、提醒
+- 子任务、提醒、周期规则结束条件（次数 / 截止日期）
+- 周报自定义时间段、导出 Excel 原生格式
 - 多视图自定义（按标签/优先级分组）
 - 可选同步（端到端加密）
 
 ---
 
-*Workbench 0.1.0 · 技术方案 · 2026-11-08*
+*Workbench 0.2.0 · 技术方案 · 2026-11-09*

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { Timesheet, Workspace } from '../types'
+import type { RepeatRule, Timesheet, Workspace } from '../types'
+import { clampInterval, normalizeWeekdays } from './repeat'
 import { emptyTimesheet } from './worktime'
 
 interface LoadResult {
@@ -67,6 +68,17 @@ function normalizeTimesheet(raw: unknown): Timesheet {
   }
 }
 
+function normalizeRepeat(raw: unknown): RepeatRule | null {
+  if (!raw || typeof raw !== 'object') return null
+  const data = raw as Partial<RepeatRule>
+  if (data.freq !== 'daily' && data.freq !== 'weekly' && data.freq !== 'monthly') return null
+  return {
+    freq: data.freq,
+    interval: clampInterval(Number(data.interval ?? 1), data.freq),
+    weekdays: Array.isArray(data.weekdays) ? normalizeWeekdays(data.weekdays) : [],
+  }
+}
+
 function normalize(raw: unknown): Workspace | null {
   if (!raw || typeof raw !== 'object') return null
   const data = raw as Partial<Workspace>
@@ -75,11 +87,16 @@ function normalize(raw: unknown): Workspace | null {
   }
   const settings = data.settings ?? ({} as Workspace['settings'])
   return {
-    version: typeof data.version === 'number' ? data.version : 1,
+    version: 2,
     projects: data.projects,
     columns: data.columns,
-    // 旧数据没有 dueTime 字段，回填 null 以免下游出现 undefined
-    tasks: data.tasks.map((task) => ({ ...task, dueTime: task.dueTime ?? null })),
+    // 旧数据缺少新字段，这里一次性补齐，避免下游出现 undefined
+    tasks: data.tasks.map((task) => ({
+      ...task,
+      dueTime: task.dueTime ?? null,
+      repeat: normalizeRepeat(task.repeat),
+      seriesId: task.seriesId ?? null,
+    })),
     tags: Array.isArray(data.tags) ? data.tags : [],
     timesheet: normalizeTimesheet(data.timesheet),
     settings: {
@@ -134,6 +151,11 @@ export async function openDataDir(): Promise<void> {
 export async function exportWorkspaceTo(ws: Workspace, path: string): Promise<string> {
   await flush()
   return invoke<string>('export_workspace', { json: JSON.stringify(ws), path })
+}
+
+/** 导出报表等纯文本文件（CSV 自带 BOM）。 */
+export async function exportTextTo(path: string, contents: string): Promise<string> {
+  return invoke<string>('export_text_file', { path, contents })
 }
 
 export async function importWorkspaceFrom(path: string): Promise<Workspace> {

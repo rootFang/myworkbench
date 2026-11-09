@@ -179,8 +179,8 @@ export function SettingsDialog() {
 
           <section className="settings-section about">
             <h3>关于</h3>
-            <p className="muted small">Workbench 0.1.0 · 本地优先 · 不联网 · 无遥测</p>
-            <p className="muted small">快捷键：Esc 关闭面板；拖拽卡片改变状态与顺序。</p>
+            <p className="muted small">Workbench 0.2.0 · 本地优先 · 不联网 · 无遥测</p>
+            <p className="muted small">快捷键：Esc 关闭面板；Ctrl/⌘+S 保存任务；拖拽卡片改变状态与顺序。</p>
           </section>
         </div>
       </div>

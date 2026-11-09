@@ -3,6 +3,7 @@ export type ViewMode = 'board' | 'list' | 'calendar'
 export type Theme = 'system' | 'light' | 'dark'
 export type SmartView = 'inbox' | 'today' | 'upcoming' | 'done'
 
+/** 项目：任务的第一层容器，决定列与视图，也是周报的汇总维度。 */
 export interface Project {
   id: string
   name: string
@@ -19,8 +20,21 @@ export interface Column {
   isDone: boolean
 }
 
+export type RepeatFreq = 'daily' | 'weekly' | 'monthly'
+
+/**
+ * 周期规则。完成一次后，自动生成下一次任务。
+ * weekly 的 weekdays 使用 1=周一 … 7=周日；为空时沿用截止日期的星期。
+ */
+export interface RepeatRule {
+  freq: RepeatFreq
+  interval: number
+  weekdays: number[]
+}
+
 export interface Task {
   id: string
+  /** 所属看板 */
   projectId: string
   columnId: string
   title: string
@@ -33,6 +47,10 @@ export interface Task {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  /** 周期规则；完成后规则会转移到下一次任务 */
+  repeat: RepeatRule | null
+  /** 同一周期系列的任务共享该 ID，便于追溯历史 */
+  seriesId: string | null
 }
 
 export interface Tag {

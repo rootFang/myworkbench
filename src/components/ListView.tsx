@@ -8,6 +8,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Fragment, type CSSProperties } from 'react'
 import { PRIORITY_COLOR, PRIORITY_LABEL } from '../lib/constants'
 import { dueInfo } from '../lib/dates'
+import { repeatSummary } from '../lib/repeat'
 import { smartTasks } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Column, SmartView, Tag, Task } from '../types'
@@ -52,6 +53,11 @@ function TaskRow({ task, tags }: { task: Task; tags: Tag[] }) {
         {task.completedAt ? '✓' : ''}
       </button>
       <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+      {task.repeat && (
+        <span className="repeat-chip" title={`重复：${repeatSummary(task.repeat)}`}>
+          ↻
+        </span>
+      )}
       <span className="row-tags">
         {taskTags.map((tag) => (
           <span
@@ -180,6 +186,11 @@ export function SmartListView({ view }: { view: SmartView }) {
               {task.completedAt ? '✓' : ''}
             </button>
             <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+            {task.repeat && (
+              <span className="repeat-chip" title={`重复：${repeatSummary(task.repeat)}`}>
+                ↻
+              </span>
+            )}
             <span className="row-tags">
               {taskTags.map((tag) => (
                 <span

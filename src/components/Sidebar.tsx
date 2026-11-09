@@ -13,6 +13,7 @@ export function Sidebar() {
   const activeModule = useStore((s) => s.activeModule)
   const setSmartView = useStore((s) => s.setSmartView)
   const openTimesheet = useStore((s) => s.openTimesheet)
+  const openReport = useStore((s) => s.openReport)
   const setActiveProject = useStore((s) => s.setActiveProject)
   const addProject = useStore((s) => s.addProject)
   const renameProject = useStore((s) => s.renameProject)
@@ -85,6 +86,16 @@ export function Sidebar() {
             <span className="side-icon">⏱</span>
             {!collapsed && <span className="side-label">工时</span>}
           </button>
+
+          <button
+            type="button"
+            className={`side-item${activeModule === 'report' ? ' active' : ''}`}
+            onClick={openReport}
+            title="周报"
+          >
+            <span className="side-icon">📊</span>
+            {!collapsed && <span className="side-label">周报</span>}
+          </button>
         </div>
 
         <div className="side-group">
@@ -96,7 +107,7 @@ export function Sidebar() {
           </div>
 
           {projects.map((project) => {
-            const active = !activeSmart && activeProjectId === project.id
+            const active = !activeSmart && !activeModule && activeProjectId === project.id
             return (
               <div
                 key={project.id}

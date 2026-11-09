@@ -3,6 +3,7 @@ import { CSS } from '@dnd-kit/utilities'
 import type { CSSProperties } from 'react'
 import { PRIORITY_COLOR } from '../lib/constants'
 import { dueInfo, formatDueFull } from '../lib/dates'
+import { repeatSummary } from '../lib/repeat'
 import { useStore } from '../store/workspace'
 import type { Task, Tag } from '../types'
 import { wasJustDragging } from './dnd/useTaskDnd'
@@ -30,8 +31,13 @@ export function TaskCardView({ task, tags, overlay = false }: ViewProps) {
       <span className="prio-bar" style={{ background: PRIORITY_COLOR[task.priority] }} />
       <div className="task-main">
         <div className={`task-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</div>
-        {(taskTags.length > 0 || due) && (
+        {(taskTags.length > 0 || due || task.repeat) && (
           <div className="task-meta">
+            {task.repeat && (
+              <span className="repeat-chip" title={`重复：${repeatSummary(task.repeat)}`}>
+                ↻
+              </span>
+            )}
             {taskTags.slice(0, 2).map((tag) => (
               <span
                 key={tag.id}

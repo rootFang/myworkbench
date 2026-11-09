@@ -852,10 +852,10 @@ html[data-theme='dark'] .task-card:hover {
 .quick-add {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
-.quick-add input {
+.quick-add-title {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--accent);
@@ -865,6 +865,45 @@ html[data-theme='dark'] .task-card:hover {
   font-size: 13px;
   outline: none;
   box-shadow: 0 0 0 3.5px var(--accent-soft);
+}
+
+.quick-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.quick-add-row input[type='date'],
+.quick-add-row select {
+  flex: 1 1 70px;
+  min-width: 0;
+  height: 29px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  outline: none;
+}
+
+.quick-add-row input[type='date'] {
+  flex: 0 0 112px;
+}
+
+.quick-add-row input[type='date']:focus,
+.quick-add-row select:focus {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.quick-add-submit {
+  flex: 0 0 auto;
+  height: 29px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
 }
 
 .quick-add-hint {
@@ -2042,4 +2081,281 @@ html[data-theme='dark'] .task-card:hover {
 
 .empty-glyph i:nth-child(3) {
   height: 16px;
+}
+
+.repeat-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 17px;
+  flex: 0 0 auto;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.field-note {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+/* 重复规则 */
+
+.repeat-freq {
+  display: flex;
+  width: 100%;
+}
+
+.repeat-freq button {
+  flex: 1;
+  padding: 0 4px;
+  font-size: 12.5px;
+}
+
+.repeat-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.repeat-interval {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.repeat-interval input {
+  width: 48px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: center;
+  outline: none;
+}
+
+.repeat-interval input:focus {
+  border-color: var(--accent);
+}
+
+.repeat-summary {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.weekday-chips {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.weekday-chips button {
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.weekday-chips button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.weekday-chips button.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.repeat-hint {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+/* 周报 */
+
+.report-view {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  overflow: auto;
+}
+
+.report-week {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.report-arrow {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.report-arrow:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.report-range {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 168px;
+}
+
+.report-range strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.report-range span {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.stat-card strong {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.report-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.report-group {
+  padding: 6px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.report-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.report-group-head h2 {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+}
+
+.report-count {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-rows {
+  display: flex;
+  flex-direction: column;
+  padding-top: 3px;
+}
+
+.report-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.report-row:hover {
+  background: var(--hover);
+}
+
+.report-time {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report-task {
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-context {
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.report-empty {
+  min-height: 260px;
 }
