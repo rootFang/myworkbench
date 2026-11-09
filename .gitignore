@@ -1,0 +1,23 @@
+node_modules/
+dist/
+dist-portable/
+.pnpm-store/
+.npm-cache/
+.cargo/
+.tmp/
+src-tauri/target/
+src-tauri/gen/
+*.local
+*.log
+.DS_Store
+
+# 环境准备文件（与本项目无关）
+flutter.zip
+rustup-init.exe
+install_vs.cmd
+vs_install.log
+
+*.mp4
+.npmrc
+Thumbs.db
+desktop.ini

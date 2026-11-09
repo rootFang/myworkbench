@@ -1,0 +1,205 @@
+import { DndContext, DragOverlay, useDroppable } from '@dnd-kit/core'
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { Fragment, type CSSProperties } from 'react'
+import { PRIORITY_COLOR, PRIORITY_LABEL } from '../lib/constants'
+import { dueInfo } from '../lib/dates'
+import { smartTasks } from '../lib/selectors'
+import { useStore } from '../store/workspace'
+import type { Column, SmartView, Tag, Task } from '../types'
+import { wasJustDragging } from './dnd/useTaskDnd'
+import { useTaskDnd } from './dnd/useTaskDnd'
+
+function TaskRow({ task, tags }: { task: Task; tags: Tag[] }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    data: { type: 'task', taskId: task.id, columnId: task.columnId },
+  })
+  const openDrawer = useStore((s) => s.openDrawer)
+  const toggleComplete = useStore((s) => s.toggleComplete)
+  const due = dueInfo(task)
+  const taskTags = tags.filter((t) => task.tagIds.includes(t.id))
+
+  const style: CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`task-row${isDragging ? ' is-dragging' : ''}`}
+      {...attributes}
+      {...listeners}
+      onClick={() => {
+        if (!wasJustDragging()) openDrawer(task.id)
+      }}
+    >
+      <button
+        type="button"
+        className={`row-check${task.completedAt ? ' on' : ''}`}
+        aria-label="切换完成状态"
+        onClick={(event) => {
+          event.stopPropagation()
+          toggleComplete(task.id)
+        }}
+      >
+        {task.completedAt ? '✓' : ''}
+      </button>
+      <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+      <span className="row-tags">
+        {taskTags.map((tag) => (
+          <span
+            key={tag.id}
+            className="tag-chip"
+            style={{ color: tag.color, background: `${tag.color}1f`, borderColor: `${tag.color}44` }}
+          >
+            {tag.name}
+          </span>
+        ))}
+      </span>
+      <span className="row-prio" title={`优先级：${PRIORITY_LABEL[task.priority]}`}>
+        <i style={{ background: PRIORITY_COLOR[task.priority] }} />
+      </span>
+      <span className={`due ${due?.tone ?? 'none'}`}>{due?.text ?? ''}</span>
+    </div>
+  )
+}
+
+function ListGroup({
+  column,
+  tasks,
+  tags,
+  dropTarget,
+}: {
+  column: Column
+  tasks: Task[]
+  tags: Tag[]
+  dropTarget: { columnId: string; index: number } | null
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `zone:${column.id}`,
+    data: { type: 'zone', columnId: column.id },
+  })
+
+  const showLineAt = (index: number) =>
+    dropTarget !== null && dropTarget.columnId === column.id && dropTarget.index === index
+
+  return (
+    <section ref={setNodeRef} className={`list-group${isOver ? ' is-over' : ''}`}>
+      <header className="list-group-head">
+        <span className="group-name">{column.name}</span>
+        <span className="group-count">{tasks.length}</span>
+      </header>
+      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        {tasks.map((task, index) => (
+          <Fragment key={task.id}>
+            {showLineAt(index) && <div className="drop-line" />}
+            <TaskRow task={task} tags={tags} />
+          </Fragment>
+        ))}
+      </SortableContext>
+      {showLineAt(tasks.length) && <div className="drop-line" />}
+      {tasks.length === 0 && <div className="list-empty">暂无任务</div>}
+    </section>
+  )
+}
+
+export function ProjectListView({ projectId }: { projectId: string }) {
+  const dnd = useTaskDnd(projectId)
+  const tags = useStore((s) => s.ws.tags)
+
+  return (
+    <DndContext {...dnd.dndProps}>
+      <div className="list-view">
+        {dnd.columns.map((column) => (
+          <ListGroup
+            key={column.id}
+            column={column}
+            tasks={dnd.grouped[column.id] ?? []}
+            tags={tags}
+            dropTarget={dnd.dropTarget}
+          />
+        ))}
+      </div>
+      <DragOverlay dropAnimation={null}>
+        {dnd.activeTask ? (
+          <div className="drag-row">{dnd.activeTask.title}</div>
+        ) : dnd.activeColumn ? (
+          <div className="column-ghost">{dnd.activeColumn.name}</div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
+  )
+}
+
+const EMPTY_TEXT: Record<SmartView, string> = {
+  inbox: '收件箱空空如也，所有任务都已安排好日期。',
+  today: '今天没有到期任务，喘口气吧。',
+  upcoming: '接下来 7 天没有排期任务。',
+  done: '还没有完成的任务。',
+}
+
+export function SmartListView({ view }: { view: SmartView }) {
+  const ws = useStore((s) => s.ws)
+  const openDrawer = useStore((s) => s.openDrawer)
+  const toggleComplete = useStore((s) => s.toggleComplete)
+  const tasks = smartTasks(ws, view)
+
+  if (tasks.length === 0) {
+    return <div className="empty-panel">{EMPTY_TEXT[view]}</div>
+  }
+
+  return (
+    <div className="smart-list">
+      {tasks.map((task) => {
+        const project = ws.projects.find((p) => p.id === task.projectId)
+        const column = ws.columns.find((c) => c.id === task.columnId)
+        const due = dueInfo(task)
+        const taskTags = ws.tags.filter((t) => task.tagIds.includes(t.id))
+        return (
+          <div
+            key={task.id}
+            className="task-row smart"
+            onClick={() => openDrawer(task.id)}
+          >
+            <button
+              type="button"
+              className={`row-check${task.completedAt ? ' on' : ''}`}
+              aria-label="切换完成状态"
+              onClick={(event) => {
+                event.stopPropagation()
+                toggleComplete(task.id)
+              }}
+            >
+              {task.completedAt ? '✓' : ''}
+            </button>
+            <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+            <span className="row-tags">
+              {taskTags.map((tag) => (
+                <span
+                  key={tag.id}
+                  className="tag-chip"
+                  style={{ color: tag.color, background: `${tag.color}1f`, borderColor: `${tag.color}44` }}
+                >
+                  {tag.name}
+                </span>
+              ))}
+            </span>
+            <span className="row-context">
+              {project && <span className="proj-dot" style={{ background: project.color }} />}
+              <span className="proj-name">{project?.name ?? '未知项目'}</span>
+              {column && <span className="col-name">· {column.name}</span>}
+            </span>
+            <span className={`due ${due?.tone ?? 'none'}`}>{due?.text ?? ''}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

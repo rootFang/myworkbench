@@ -1,0 +1,456 @@
+.ts-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 22px;
+  overflow: auto;
+}
+
+.ts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.ts-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ts-nav > button {
+  height: 26px;
+  min-width: 26px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ts-nav > button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ts-title {
+  min-width: 108px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ts-nav .ts-today {
+  margin-left: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.ts-hint {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+.ts-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ts-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 15px;
+  border: none;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+.ts-chip-label {
+  font-size: 11px;
+  color: var(--text-faint);
+  letter-spacing: 0.04em;
+}
+
+.ts-chip strong {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-chip.warn strong {
+  color: var(--danger);
+}
+
+.ts-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  padding: 0 2px 6px;
+}
+
+.ts-weekdays span {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.ts-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(72px, 1fr));
+  gap: 8px;
+  flex: 1;
+  min-height: 470px;
+}
+
+.ts-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.ts-cell:hover {
+  border-color: transparent;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.08),
+    0 0 0 0.5px rgba(0, 0, 0, 0.05);
+}
+
+.ts-cell.out {
+  background: transparent;
+  opacity: 0.45;
+}
+
+.ts-cell.today {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ts-cell.rest {
+  background: var(--surface-2);
+}.ts-cell .ts-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-cell.today .ts-date {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ts-value {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ts-cell.empty .ts-value {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.ts-cell.partial .ts-value {
+  color: var(--warning);
+}
+
+.ts-cell.full .ts-value {
+  color: var(--success);
+}
+
+.ts-cell.overtime .ts-value {
+  color: #8b5cf6;
+}
+
+.ts-cell.rest .ts-value {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.ts-note-dot {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+/* ---------- 打卡弹窗 ---------- */
+
+.ts-dialog {
+  position: fixed;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 440px;
+  max-width: calc(100vw - 40px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ts-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 18px 20px 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ts-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-dialog-title h3 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.ts-badge {
+  padding: 1px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ts-badge.workday {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ts-badge.rest {
+  color: var(--text-muted);
+  background: var(--hover);
+}
+
+.ts-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.ts-kind-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ts-time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ts-time-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---------- 24 小时时间选择器 ---------- */
+
+.time-picker {
+  position: relative;
+}
+
+.time-field {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  outline: none;
+  transition:
+    background 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.time-field:hover {
+  background: rgba(118, 118, 128, 0.18);
+}
+
+.time-field:focus {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.time-field.is-empty {
+  color: var(--text-faint);
+}
+
+.time-field:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.time-pop {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  min-width: 158px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  animation: sheet-in 0.14s ease;
+}
+
+.time-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  height: 188px;
+}
+
+.time-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.time-col button {
+  flex: 0 0 auto;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-col button:hover {
+  background: var(--hover);
+}
+
+.time-col button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.time-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.time-preview {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-hint {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.time-clear {
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--danger);
+  font-size: 11.5px;
+}
+
+.time-clear:hover {
+  background: var(--danger-soft);
+}
+
+.ts-note {
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.ts-note:focus {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ts-preview {
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.ts-preview.invalid {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.ts-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.ts-dialog-foot .btn.danger-ghost {
+  margin-right: auto;
+}

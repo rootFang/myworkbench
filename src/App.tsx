@@ -1,0 +1,157 @@
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useEffect } from 'react'
+import { BoardView } from './components/BoardView'
+import { CalendarView } from './components/CalendarView'
+import { ConfirmDialog } from './components/ConfirmDialog'
+import { ProjectListView, SmartListView } from './components/ListView'
+import { SettingsDialog } from './components/SettingsDialog'
+import { Sidebar } from './components/Sidebar'
+import { TaskDrawer } from './components/TaskDrawer'
+import { TimesheetView } from './components/TimesheetView'
+import { Toaster } from './components/Toaster'
+import { Topbar } from './components/Topbar'
+import { SMART_LABEL } from './lib/constants'
+import { flush, isTauri } from './lib/persistence'
+import { smartCount } from './lib/selectors'
+import { useStore } from './store/workspace'
+import type { Project, SmartView } from './types'
+
+function SmartHeader({ view }: { view: SmartView }) {
+  const count = useStore((s) => smartCount(s.ws, view))
+  return (
+    <header className="topbar">
+      <div className="topbar-title">
+        <h1>{SMART_LABEL[view]}</h1>
+        <span className="muted">{count} 条</span>
+      </div>
+    </header>
+  )
+}
+
+function ProjectArea({ project }: { project: Project }) {
+  return (
+    <div className="project-area">
+      <Topbar project={project} />
+      {project.view === 'board' && <BoardView projectId={project.id} />}
+      {project.view === 'list' && <ProjectListView projectId={project.id} />}
+      {project.view === 'calendar' && <CalendarView projectId={project.id} />}
+    </div>
+  )
+}
+
+function EmptyWorkspace() {
+  const addProject = useStore((s) => s.addProject)
+  return (
+    <div className="empty-workspace">
+      <div className="empty-glyph" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </div>
+      <h2>从一个项目开始</h2>
+      <p>项目就是一个看板。新建项目后，你可以拖拽卡片在「待办 / 进行中 / 已完成」之间流转。</p>
+      <button type="button" className="btn primary" onClick={addProject}>
+        + 新建项目
+      </button>
+    </div>
+  )
+}
+
+export default function App() {
+  const hydrated = useStore((s) => s.hydrated)
+  const ws = useStore((s) => s.ws)
+  const activeSmart = useStore((s) => s.activeSmart)
+  const activeModule = useStore((s) => s.activeModule)
+  const activeProjectId = useStore((s) => s.activeProjectId)
+  const settingsOpen = useStore((s) => s.settingsOpen)
+  const confirmOpen = useStore((s) => Boolean(s.confirm))
+  const hydrate = useStore((s) => s.hydrate)
+  const closeSettings = useStore((s) => s.closeSettings)
+  const closeConfirm = useStore((s) => s.closeConfirm)
+
+  useEffect(() => {
+    void hydrate()
+  }, [hydrate])
+
+  // 主题：跟随系统时监听系统变化
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const theme = ws.settings.theme
+      const dark = theme === 'dark' || (theme === 'system' && media.matches)
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [ws.settings.theme])
+
+  // Esc 关闭弹层；任务抽屉自己处理 Esc（有未保存修改时会先确认）
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (confirmOpen) closeConfirm()
+      else if (settingsOpen) closeSettings()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [confirmOpen, settingsOpen, closeConfirm, closeSettings])
+
+  // 关窗前把防抖中的写入落盘，然后销毁窗口
+  useEffect(() => {
+    if (!isTauri) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listen('wb://flush', () => {
+      void (async () => {
+        try {
+          await flush()
+        } catch {
+          // 写盘失败也允许关闭，数据已在 .bak 中
+        }
+        try {
+          await getCurrentWindow().destroy()
+        } catch {
+          // 权限缺失时由 Rust 侧兜底销毁
+        }
+      })()
+    }).then((fn) => {
+      if (disposed) fn()
+      else unlisten = fn
+    })
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
+
+  const project = ws.projects.find((p) => p.id === activeProjectId) ?? null
+
+  return (
+    <div className="app">
+      <Sidebar />
+      <main className="main">
+        {!hydrated ? (
+          <div className="splash">正在读取本地数据…</div>
+        ) : activeModule === 'timesheet' ? (
+          <TimesheetView />
+        ) : activeSmart ? (
+          <div className="project-area">
+            <SmartHeader view={activeSmart} />
+            <SmartListView view={activeSmart} />
+          </div>
+        ) : project ? (
+          <ProjectArea project={project} />
+        ) : (
+          <EmptyWorkspace />
+        )}
+      </main>
+
+      <TaskDrawer />
+      {settingsOpen && <SettingsDialog />}
+      <ConfirmDialog />
+      <Toaster />
+    </div>
+  )
+}

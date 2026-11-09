@@ -1,0 +1,223 @@
+use serde::Serialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Manager};
+
+const DATA_FILE: &str = "data.json";
+const TMP_FILE: &str = "data.json.tmp";
+const BACKUP_FILE: &str = "data.bak.json";
+/// 便携模式：设置该环境变量可把数据目录指向任意位置。
+const DATA_DIR_ENV: &str = "WORKBENCH_DATA_DIR";
+/// 便携模式标记文件：放在 exe 同目录即启用，数据与缓存都留在该目录。
+const PORTABLE_FLAG: &str = "portable.txt";
+
+#[derive(Serialize)]
+pub struct LoadResult {
+    pub json: Option<String>,
+    pub recovered: bool,
+    pub path: String,
+    pub note: Option<String>,
+}
+
+/// 便携模式：exe 同目录存在 portable.txt 时返回该目录。
+pub(crate) fn portable_root() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.to_path_buf();
+    if dir.join(PORTABLE_FLAG).is_file() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+/// 目录是否真的可写：创建后写一个探针文件，避免只看 create_dir_all 的结果。
+pub(crate) fn writable_dir(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(".write-probe");
+    let ok = fs::write(&probe, b"ok").is_ok();
+    let _ = fs::remove_file(&probe);
+    ok
+}
+
+pub(crate) fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    if let Ok(custom) = std::env::var(DATA_DIR_ENV) {
+        if !custom.trim().is_empty() {
+            candidates.push(PathBuf::from(custom));
+        }
+    }
+    if let Some(root) = portable_root() {
+        candidates.push(root.join("workbench-data"));
+    }
+    if let Ok(dir) = app.path().app_data_dir() {
+        candidates.push(dir);
+    }
+    if let Ok(dir) = app.path().local_data_dir() {
+        candidates.push(dir);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            candidates.push(parent.join("workbench-data"));
+        }
+    }
+    candidates.push(std::env::temp_dir().join("workbench-data"));
+
+    for dir in candidates {
+        if writable_dir(&dir) {
+            return Ok(dir);
+        }
+    }
+    Err("没有可写的数据目录，请检查磁盘权限".into())
+}
+
+fn data_path_of(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join(DATA_FILE))
+}
+
+/// 读取并校验 JSON；任何一步失败都视为不可用。
+fn read_valid_json(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    if text.trim().is_empty() {
+        return None;
+    }
+    serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    Some(text)
+}
+
+fn timestamp() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[tauri::command]
+pub fn data_path(app: AppHandle) -> Result<String, String> {
+    Ok(data_path_of(&app)?.display().to_string())
+}
+
+#[tauri::command]
+pub fn load_workspace(app: AppHandle) -> Result<LoadResult, String> {
+    let dir = data_dir(&app)?;
+    let path = dir.join(DATA_FILE);
+    let tmp = dir.join(TMP_FILE);
+    let bak = dir.join(BACKUP_FILE);
+    let display = path.display().to_string();
+
+    if let Some(json) = read_valid_json(&path) {
+        return Ok(LoadResult {
+            json: Some(json),
+            recovered: false,
+            path: display,
+            note: None,
+        });
+    }
+
+    // 上次替换过程中崩溃：临时文件可能已经是完整内容
+    if path.exists() {
+        let corrupt = dir.join(format!("data.corrupt-{}.json", timestamp()));
+        let _ = fs::rename(&path, &corrupt);
+    }
+
+    if let Some(json) = read_valid_json(&bak) {
+        let _ = fs::write(&path, json.as_bytes());
+        return Ok(LoadResult {
+            json: Some(json),
+            recovered: true,
+            path: display,
+            note: Some("数据文件损坏或缺失，已自动从备份恢复。".into()),
+        });
+    }
+
+    if let Some(json) = read_valid_json(&tmp) {
+        let _ = fs::write(&path, json.as_bytes());
+        return Ok(LoadResult {
+            json: Some(json),
+            recovered: true,
+            path: display,
+            note: Some("数据文件缺失，已从上次未完成的写入中恢复。".into()),
+        });
+    }
+
+    Ok(LoadResult {
+        json: None,
+        recovered: false,
+        path: display,
+        note: None,
+    })
+}
+
+#[tauri::command]
+pub fn save_workspace(app: AppHandle, json: String) -> Result<(), String> {
+    serde_json::from_str::<serde_json::Value>(&json)
+        .map_err(|e| format!("拒绝写入非法 JSON: {e}"))?;
+
+    let dir = data_dir(&app)?;
+    let path = dir.join(DATA_FILE);
+    let tmp = dir.join(TMP_FILE);
+    let bak = dir.join(BACKUP_FILE);
+
+    fs::write(&tmp, json.as_bytes()).map_err(|e| format!("写入临时文件失败: {e}"))?;
+
+    if path.exists() {
+        // 备份失败不阻断保存，但保留最后一次成功备份
+        let _ = fs::copy(&path, &bak);
+        fs::remove_file(&path).map_err(|e| format!("替换数据文件失败: {e}"))?;
+    }
+    fs::rename(&tmp, &path).map_err(|e| format!("替换数据文件失败: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn export_workspace(json: String, path: String) -> Result<String, String> {
+    serde_json::from_str::<serde_json::Value>(&json)
+        .map_err(|e| format!("导出内容不是合法 JSON: {e}"))?;
+    let target = PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+    }
+    fs::write(&target, json.as_bytes()).map_err(|e| format!("写入文件失败: {e}"))?;
+    Ok(target.display().to_string())
+}
+
+#[tauri::command]
+pub fn import_workspace(app: AppHandle, path: String) -> Result<String, String> {
+    let text = fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {e}"))?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| "文件不是合法的 JSON".to_string())?;
+
+    let has_projects = value.get("projects").and_then(|v| v.as_array()).is_some();
+    let has_tasks = value.get("tasks").and_then(|v| v.as_array()).is_some();
+    if !has_projects || !has_tasks {
+        return Err("文件不是 Workbench 数据（缺少 projects 或 tasks）".into());
+    }
+
+    // 导入前先备份当前数据，方便回退
+    let dir = data_dir(&app)?;
+    let current = dir.join(DATA_FILE);
+    if current.exists() {
+        let _ = fs::copy(&current, dir.join(BACKUP_FILE));
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("打开目录失败: {e}"))?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+    }
+    Ok(())
+}

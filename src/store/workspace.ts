@@ -1,0 +1,552 @@
+import { create } from 'zustand'
+import { PROJECT_COLORS, TAG_COLORS } from '../lib/constants'
+import { uid } from '../lib/id'
+import { ORDER_STEP, nextOrder, sortByOrder, topOrder } from '../lib/order'
+import { loadFromDisk, scheduleSave, setSaveErrorHandler } from '../lib/persistence'
+import { createSeedWorkspace, emptyWorkspace } from '../lib/seed'
+import type { DayKind, Project, SmartView, Task, Theme, ViewMode, WorkEntry, Workspace } from '../types'
+
+export interface ToastState {
+  id: number
+  message: string
+  tone: 'info' | 'success' | 'error'
+}
+
+export interface ConfirmState {
+  title: string
+  message: string
+  confirmText?: string
+  danger?: boolean
+  /** 需要用户原样输入的确认词，用于「清空」这类高风险操作 */
+  requireText?: string
+  onConfirm: () => void
+}
+
+const nowISO = () => new Date().toISOString()
+let hydrationPromise: Promise<void> | null = null
+
+interface WorkspaceStore {
+  ws: Workspace
+  hydrated: boolean
+  activeProjectId: string | null
+  activeSmart: SmartView | null
+  activeModule: 'timesheet' | null
+  drawerTaskId: string | null
+  settingsOpen: boolean
+  confirm: ConfirmState | null
+  toast: ToastState | null
+
+  hydrate: () => Promise<void>
+  notify: (message: string, tone?: ToastState['tone']) => void
+  askConfirm: (state: ConfirmState) => void
+  closeConfirm: () => void
+
+  setActiveProject: (projectId: string) => void
+  setSmartView: (view: SmartView) => void
+  openTimesheet: () => void
+  setProjectView: (projectId: string, view: ViewMode) => void
+
+  upsertWorkEntry: (
+    date: string,
+    patch: Partial<Pick<WorkEntry, 'start' | 'end' | 'note'>>,
+  ) => void
+  deleteWorkEntry: (date: string) => void
+  setDayOverride: (date: string, kind: DayKind | 'auto') => void
+
+  addProject: () => void
+  renameProject: (projectId: string, name: string) => void
+  setProjectColor: (projectId: string, color: string) => void
+  deleteProject: (projectId: string) => void
+
+  addColumn: (projectId: string) => void
+  renameColumn: (columnId: string, name: string) => void
+  deleteColumn: (columnId: string) => void
+  setDoneColumn: (columnId: string) => void
+  moveColumn: (columnId: string, targetIndex: number) => void
+
+  addTask: (columnId: string, title: string, dueDate?: string | null, dueTime?: string | null) => string | null
+  updateTask: (taskId: string, patch: Partial<Omit<Task, 'id' | 'createdAt'>>) => void
+  deleteTask: (taskId: string) => void
+  toggleComplete: (taskId: string) => void
+  moveTask: (taskId: string, columnId: string, index: number) => void
+
+  ensureTag: (name: string) => string | null
+  deleteTag: (tagId: string) => void
+  toggleTaskTag: (taskId: string, tagId: string) => void
+
+  openDrawer: (taskId: string) => void
+  closeDrawer: () => void
+  openSettings: () => void
+  closeSettings: () => void
+  setTheme: (theme: Theme) => void
+  toggleSidebar: () => void
+
+  applyImport: (ws: Workspace) => void
+  clearAll: () => void
+}
+
+export const useStore = create<WorkspaceStore>()((set, get) => {
+  const commit = (next: Workspace) => {
+    set({ ws: next })
+    scheduleSave(next)
+  }
+
+  return {
+    ws: emptyWorkspace(),
+    hydrated: false,
+    activeProjectId: null,
+    activeSmart: null,
+    activeModule: null,
+    drawerTaskId: null,
+    settingsOpen: false,
+    confirm: null,
+    toast: null,
+
+    notify: (message, tone = 'info') => {
+      const id = Date.now() + Math.floor(Math.random() * 1000)
+      set({ toast: { id, message, tone } })
+      window.setTimeout(() => {
+        if (get().toast?.id === id) set({ toast: null })
+      }, 3800)
+    },
+
+    askConfirm: (state) => set({ confirm: state }),
+    closeConfirm: () => set({ confirm: null }),
+
+    hydrate: () => {
+      // StrictMode 在开发环境会重复调用 effect，这里保证只加载一次
+      if (hydrationPromise) return hydrationPromise
+      hydrationPromise = (async () => {
+        setSaveErrorHandler((message) => get().notify(`保存失败：${message}`, 'error'))
+        let ws: Workspace | null = null
+        let note: string | null = null
+        try {
+          const result = await loadFromDisk()
+          ws = result.ws
+          note = result.note
+        } catch (error) {
+          note = `读取本地数据失败：${String(error)}`
+        }
+
+        const seeded = !ws
+        if (!ws) ws = createSeedWorkspace()
+
+        const settings = ws.settings
+        const lastProject =
+          ws.projects.find((p) => p.id === settings.lastProjectId) ?? ws.projects[0] ?? null
+        const lastSmart = settings.lastSmartView ?? null
+
+        set({
+          ws,
+          hydrated: true,
+          activeProjectId: lastProject?.id ?? null,
+          activeSmart: lastSmart,
+        })
+
+        if (seeded) scheduleSave(ws)
+        if (note) get().notify(note, 'info')
+      })()
+      return hydrationPromise
+    },
+
+    setActiveProject: (projectId) => {
+      const ws = get().ws
+      if (!ws.projects.some((p) => p.id === projectId)) return
+      set({ activeProjectId: projectId, activeSmart: null, activeModule: null })
+      commit({
+        ...ws,
+        settings: { ...ws.settings, lastProjectId: projectId, lastSmartView: null },
+      })
+    },
+
+    setSmartView: (view) => {
+      set({ activeSmart: view, activeModule: null })
+      const ws = get().ws
+      commit({ ...ws, settings: { ...ws.settings, lastSmartView: view } })
+    },
+
+    setProjectView: (projectId, view) => {
+      const ws = get().ws
+      commit({
+        ...ws,
+        projects: ws.projects.map((p) => (p.id === projectId ? { ...p, view } : p)),
+        settings: { ...ws.settings, lastProjectId: projectId },
+      })
+    },
+
+    openTimesheet: () => set({ activeModule: 'timesheet', activeSmart: null }),
+
+    upsertWorkEntry: (date, patch) => {
+      const ws = get().ws
+      const timesheet = ws.timesheet
+      const existing = timesheet.entries.find((entry) => entry.date === date)
+      const next: WorkEntry = {
+        id: existing?.id ?? uid('w'),
+        date,
+        start: patch.start !== undefined ? patch.start : (existing?.start ?? null),
+        end: patch.end !== undefined ? patch.end : (existing?.end ?? null),
+        note: patch.note !== undefined ? patch.note : (existing?.note ?? ''),
+      }
+      const empty = !next.start && !next.end && !next.note.trim()
+
+      let entries: WorkEntry[]
+      if (existing) {
+        entries = empty
+          ? timesheet.entries.filter((entry) => entry.date !== date)
+          : timesheet.entries.map((entry) => (entry.date === date ? next : entry))
+      } else {
+        entries = empty ? timesheet.entries : [...timesheet.entries, next]
+      }
+
+      commit({ ...ws, timesheet: { ...timesheet, entries } })
+    },
+
+    deleteWorkEntry: (date) => {
+      const ws = get().ws
+      const timesheet = ws.timesheet
+      commit({
+        ...ws,
+        timesheet: {
+          ...timesheet,
+          entries: timesheet.entries.filter((entry) => entry.date !== date),
+        },
+      })
+    },
+
+    setDayOverride: (date, kind) => {
+      const ws = get().ws
+      const timesheet = ws.timesheet
+      const overrides = { ...timesheet.overrides }
+      if (kind === 'auto') delete overrides[date]
+      else overrides[date] = kind
+      commit({ ...ws, timesheet: { ...timesheet, overrides } })
+    },
+
+    addProject: () => {
+      const ws = get().ws
+      const id = uid('p')
+      const project: Project = {
+        id,
+        name: '未命名项目',
+        color: PROJECT_COLORS[ws.projects.length % PROJECT_COLORS.length],
+        order: nextOrder(ws.projects),
+        view: 'board',
+      }
+      const columns = ['待办', '进行中', '已完成'].map((name, index) => ({
+        id: uid('c'),
+        projectId: id,
+        name,
+        order: ORDER_STEP * (index + 1),
+        isDone: index === 2,
+      }))
+      commit({
+        ...ws,
+        projects: [...ws.projects, project],
+        columns: [...ws.columns, ...columns],
+        settings: { ...ws.settings, lastProjectId: id, lastSmartView: null },
+      })
+      set({ activeProjectId: id, activeSmart: null, activeModule: null })
+    },
+
+    renameProject: (projectId, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      const ws = get().ws
+      commit({ ...ws, projects: ws.projects.map((p) => (p.id === projectId ? { ...p, name: trimmed } : p)) })
+    },
+
+    setProjectColor: (projectId, color) => {
+      const ws = get().ws
+      commit({ ...ws, projects: ws.projects.map((p) => (p.id === projectId ? { ...p, color } : p)) })
+    },
+
+    deleteProject: (projectId) => {
+      const ws = get().ws
+      const remaining = ws.projects.filter((p) => p.id !== projectId)
+      const nextActive = get().activeProjectId === projectId ? (remaining[0]?.id ?? null) : get().activeProjectId
+      const removedTaskIds = new Set(ws.tasks.filter((t) => t.projectId === projectId).map((t) => t.id))
+      commit({
+        ...ws,
+        projects: remaining,
+        columns: ws.columns.filter((c) => c.projectId !== projectId),
+        tasks: ws.tasks.filter((t) => t.projectId !== projectId),
+        settings: { ...ws.settings, lastProjectId: nextActive },
+      })
+      const drawer = get().drawerTaskId
+      set({
+        activeProjectId: nextActive,
+        activeSmart: nextActive ? get().activeSmart : null,
+        drawerTaskId: drawer && removedTaskIds.has(drawer) ? null : drawer,
+      })
+    },
+
+    addColumn: (projectId) => {
+      const ws = get().ws
+      const siblings = ws.columns.filter((c) => c.projectId === projectId)
+      commit({
+        ...ws,
+        columns: [
+          ...ws.columns,
+          { id: uid('c'), projectId, name: '新列', order: nextOrder(siblings), isDone: false },
+        ],
+      })
+    },
+
+    renameColumn: (columnId, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      const ws = get().ws
+      commit({ ...ws, columns: ws.columns.map((c) => (c.id === columnId ? { ...c, name: trimmed } : c)) })
+    },
+
+    deleteColumn: (columnId) => {
+      const ws = get().ws
+      const column = ws.columns.find((c) => c.id === columnId)
+      if (!column) return
+      const siblings = sortByOrder(ws.columns.filter((c) => c.projectId === column.projectId))
+      if (siblings.length <= 1) {
+        get().notify('至少要保留一列', 'info')
+        return
+      }
+      const target = siblings.find((c) => c.id !== columnId)
+      if (!target) return
+
+      let order = nextOrder(ws.tasks.filter((t) => t.columnId === target.id))
+      const moved = new Map<string, { columnId: string; order: number }>()
+      for (const task of sortByOrder(ws.tasks.filter((t) => t.columnId === columnId))) {
+        order += ORDER_STEP
+        moved.set(task.id, { columnId: target.id, order })
+      }
+
+      commit({
+        ...ws,
+        columns: ws.columns.filter((c) => c.id !== columnId),
+        tasks: ws.tasks.map((t) => {
+          const patch = moved.get(t.id)
+          return patch ? { ...t, ...patch } : t
+        }),
+      })
+    },
+
+    setDoneColumn: (columnId) => {
+      const ws = get().ws
+      const column = ws.columns.find((c) => c.id === columnId)
+      if (!column) return
+      const now = nowISO()
+      commit({
+        ...ws,
+        columns: ws.columns.map((c) =>
+          c.projectId === column.projectId ? { ...c, isDone: c.id === columnId } : c,
+        ),
+        tasks: ws.tasks.map((t) =>
+          t.columnId === columnId && !t.completedAt ? { ...t, completedAt: now, updatedAt: now } : t,
+        ),
+      })
+    },
+
+    moveColumn: (columnId, targetIndex) => {
+      const ws = get().ws
+      const column = ws.columns.find((c) => c.id === columnId)
+      if (!column) return
+      const siblings = sortByOrder(ws.columns.filter((c) => c.projectId === column.projectId))
+      const without = siblings.filter((c) => c.id !== columnId)
+      const index = Math.max(0, Math.min(targetIndex, without.length))
+      without.splice(index, 0, column)
+      const reordered = without.map((c, i) => ({ ...c, order: ORDER_STEP * (i + 1) }))
+      const byId = new Map(reordered.map((c) => [c.id, c]))
+      commit({ ...ws, columns: ws.columns.map((c) => byId.get(c.id) ?? c) })
+    },
+
+    addTask: (columnId, title, dueDate = null, dueTime = null) => {
+      const trimmed = title.trim()
+      if (!trimmed) return null
+      const ws = get().ws
+      const column = ws.columns.find((c) => c.id === columnId)
+      if (!column) return null
+      const now = nowISO()
+      const task: Task = {
+        id: uid('t'),
+        projectId: column.projectId,
+        columnId,
+        title: trimmed,
+        notes: '',
+        order: nextOrder(ws.tasks.filter((t) => t.columnId === columnId)),
+        priority: 0,
+        tagIds: [],
+        dueDate,
+        dueTime: dueDate ? dueTime : null,
+        createdAt: now,
+        updatedAt: now,
+        completedAt: column.isDone ? now : null,
+      }
+      commit({ ...ws, tasks: [...ws.tasks, task] })
+      return task.id
+    },
+
+    updateTask: (taskId, patch) => {
+      const ws = get().ws
+      const stamp = nowISO()
+      commit({
+        ...ws,
+        tasks: ws.tasks.map((t) => {
+          if (t.id !== taskId) return t
+          const next = { ...t, ...patch, updatedAt: stamp }
+          // 清空日期时一并清空时间，避免留下无主的时间点
+          if (patch.dueDate === null) next.dueTime = null
+          return next
+        }),
+      })
+    },
+
+    deleteTask: (taskId) => {
+      const ws = get().ws
+      commit({ ...ws, tasks: ws.tasks.filter((t) => t.id !== taskId) })
+      if (get().drawerTaskId === taskId) set({ drawerTaskId: null })
+    },
+
+    toggleComplete: (taskId) => {
+      const ws = get().ws
+      const task = ws.tasks.find((t) => t.id === taskId)
+      if (!task) return
+      const projectColumns = sortByOrder(ws.columns.filter((c) => c.projectId === task.projectId))
+      const doneColumn = projectColumns.find((c) => c.isDone)
+      const firstColumn = projectColumns.find((c) => !c.isDone) ?? projectColumns[0]
+      const now = nowISO()
+
+      if (!task.completedAt) {
+        const target = doneColumn ?? null
+        const order = target
+          ? nextOrder(ws.tasks.filter((t) => t.columnId === target.id && t.id !== taskId))
+          : task.order
+        commit({
+          ...ws,
+          tasks: ws.tasks.map((t) =>
+            t.id === taskId
+              ? { ...t, completedAt: now, updatedAt: now, columnId: target?.id ?? t.columnId, order }
+              : t,
+          ),
+        })
+      } else {
+        const target = firstColumn ?? null
+        const order = target ? topOrder(ws.tasks.filter((t) => t.columnId === target.id)) : task.order
+        commit({
+          ...ws,
+          tasks: ws.tasks.map((t) =>
+            t.id === taskId
+              ? { ...t, completedAt: null, updatedAt: now, columnId: target?.id ?? t.columnId, order }
+              : t,
+          ),
+        })
+      }
+    },
+
+    moveTask: (taskId, columnId, index) => {
+      const ws = get().ws
+      const task = ws.tasks.find((t) => t.id === taskId)
+      const targetColumn = ws.columns.find((c) => c.id === columnId)
+      if (!task || !targetColumn || task.projectId !== targetColumn.projectId) return
+
+      const siblings = sortByOrder(ws.tasks.filter((t) => t.columnId === columnId && t.id !== taskId))
+      const position = Math.max(0, Math.min(index, siblings.length))
+      const ordered = [...siblings.slice(0, position), task, ...siblings.slice(position)]
+      const orderById = new Map(ordered.map((t, i) => [t.id, ORDER_STEP * (i + 1)]))
+      const now = nowISO()
+
+      commit({
+        ...ws,
+        tasks: ws.tasks.map((t) => {
+          const order = orderById.get(t.id)
+          if (t.id === taskId) {
+            const completedAt = targetColumn.isDone ? (t.completedAt ?? now) : null
+            return { ...t, columnId, order: order ?? t.order, completedAt }
+          }
+          return order === undefined ? t : { ...t, order }
+        }),
+      })
+    },
+
+    ensureTag: (name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return null
+      const ws = get().ws
+      const existing = ws.tags.find((t) => t.name.toLowerCase() === trimmed.toLowerCase())
+      if (existing) return existing.id
+      const tag = {
+        id: uid('tag'),
+        name: trimmed,
+        color: TAG_COLORS[ws.tags.length % TAG_COLORS.length],
+      }
+      commit({ ...ws, tags: [...ws.tags, tag] })
+      return tag.id
+    },
+
+    deleteTag: (tagId) => {
+      const ws = get().ws
+      commit({
+        ...ws,
+        tags: ws.tags.filter((t) => t.id !== tagId),
+        tasks: ws.tasks.map((t) =>
+          t.tagIds.includes(tagId) ? { ...t, tagIds: t.tagIds.filter((id) => id !== tagId) } : t,
+        ),
+      })
+    },
+
+    toggleTaskTag: (taskId, tagId) => {
+      const ws = get().ws
+      commit({
+        ...ws,
+        tasks: ws.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                tagIds: t.tagIds.includes(tagId)
+                  ? t.tagIds.filter((id) => id !== tagId)
+                  : [...t.tagIds, tagId],
+              }
+            : t,
+        ),
+      })
+    },
+
+    openDrawer: (taskId) => set({ drawerTaskId: taskId }),
+    closeDrawer: () => set({ drawerTaskId: null }),
+    openSettings: () => set({ settingsOpen: true }),
+    closeSettings: () => set({ settingsOpen: false }),
+
+    setTheme: (theme) => {
+      const ws = get().ws
+      commit({ ...ws, settings: { ...ws.settings, theme } })
+    },
+
+    toggleSidebar: () => {
+      const ws = get().ws
+      commit({ ...ws, settings: { ...ws.settings, sidebarCollapsed: !ws.settings.sidebarCollapsed } })
+    },
+
+    applyImport: (ws) => {
+      const lastProject = ws.projects.find((p) => p.id === ws.settings.lastProjectId) ?? ws.projects[0] ?? null
+      set({
+        ws,
+        activeProjectId: lastProject?.id ?? null,
+        activeSmart: null,
+        activeModule: null,
+        drawerTaskId: null,
+        hydrated: true,
+      })
+      scheduleSave(ws)
+    },
+
+    clearAll: () => {
+      const ws = emptyWorkspace()
+      set({
+        ws,
+        activeProjectId: null,
+        activeSmart: null,
+        activeModule: null,
+        drawerTaskId: null,
+        settingsOpen: false,
+      })
+      scheduleSave(ws)
+    },
+  }
+})
