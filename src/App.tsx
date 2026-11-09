@@ -13,6 +13,7 @@ import { TimesheetView } from './components/TimesheetView'
 import { Toaster } from './components/Toaster'
 import { Topbar } from './components/Topbar'
 import { SMART_LABEL } from './lib/constants'
+import { todayISO } from './lib/dates'
 import { flush, isTauri } from './lib/persistence'
 import { smartCount } from './lib/selectors'
 import { useStore } from './store/workspace'
@@ -68,12 +69,31 @@ export default function App() {
   const settingsOpen = useStore((s) => s.settingsOpen)
   const confirmOpen = useStore((s) => Boolean(s.confirm))
   const hydrate = useStore((s) => s.hydrate)
+  const syncRecurrence = useStore((s) => s.syncRecurrence)
   const closeSettings = useStore((s) => s.closeSettings)
   const closeConfirm = useStore((s) => s.closeConfirm)
 
   useEffect(() => {
     void hydrate()
   }, [hydrate])
+
+  // 跨天/重新聚焦时，把到期的周期任务补成真实任务
+  useEffect(() => {
+    let current = todayISO()
+    const tick = () => {
+      const next = todayISO()
+      if (next !== current) {
+        current = next
+        syncRecurrence()
+      }
+    }
+    const timer = window.setInterval(tick, 60_000)
+    window.addEventListener('focus', syncRecurrence)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncRecurrence)
+    }
+  }, [syncRecurrence])
 
   // 主题：跟随系统时监听系统变化
   useEffect(() => {

@@ -2,70 +2,147 @@ import type { Task, Workspace } from '../types'
 import { todayISO } from './dates'
 import { uid } from './id'
 import { nextOrder } from './order'
-import { nextOccurrenceAfter } from './repeat'
+import { nextRepeatDate, repeatSummary } from './repeat'
 import { sortedColumns } from './selectors'
 
 /**
- * 为周期任务生成下一次任务：放进看板第一个未完成列，日期按规则前进。
- * 找不到可用列（看板只有完成列）时不生成。
+ * 标记完成。周期规则保留在任务上，供日历展开后续安排；
+ * 下一次任务由 materializeRecurring 在日期到达时生成。
  */
-export function spawnNextTask(ws: Workspace, task: Task, nowISO: string): Task | null {
-  if (!task.repeat) return null
-
-  const target = sortedColumns(ws, task.projectId).find((column) => !column.isDone)
-  if (!target) return null
-
-  const base = task.dueDate ?? todayISO()
-  const dueDate = nextOccurrenceAfter(task.repeat, base, todayISO())
-  const order = nextOrder(ws.tasks.filter((t) => t.columnId === target.id))
-
-  return {
-    ...task,
-    id: uid('t'),
-    columnId: target.id,
-    order,
-    tagIds: [...task.tagIds],
-    dueDate,
-    completedAt: null,
-    repeat: task.repeat,
-    seriesId: task.seriesId ?? task.id,
-    createdAt: nowISO,
-    updatedAt: nowISO,
-  }
-}
-
 export interface TaskPlacement {
   columnId: string
   order: number
 }
 
-/**
- * 标记完成，并把周期规则交给下一次任务。
- * `placement` 是完成时任务落在哪个完成列、什么顺序。
- */
 export function completeTask(
   ws: Workspace,
   taskId: string,
   placement: TaskPlacement,
   nowISO: string,
 ): Workspace {
-  const original = ws.tasks.find((task) => task.id === taskId)
-  if (!original) return ws
+  return {
+    ...ws,
+    tasks: ws.tasks.map((task) =>
+      task.id === taskId
+        ? {
+            ...task,
+            ...placement,
+            completedAt: nowISO,
+            updatedAt: nowISO,
+            seriesId: task.seriesId ?? (task.repeat ? task.id : null),
+          }
+        : task,
+    ),
+  }
+}
 
-  const placed: Task = { ...original, ...placement }
-  const tasks = ws.tasks.map((task) =>
-    task.id === taskId
-      ? {
-          ...task,
-          ...placement,
-          completedAt: nowISO,
-          updatedAt: nowISO,
-          repeat: null,
-          seriesId: task.seriesId ?? task.id,
+/**
+ * 到了新的一周（或新的一月/一天），把每个周期系列里「当前这一次」变成真实任务。
+ * 只补最近一次，不把过去错过的每次全部铺出来，避免一次生成几十条逾期任务。
+ */
+export function materializeRecurring(ws: Workspace, today = todayISO()): Workspace {
+  const series = new Map<string, Task[]>()
+  for (const task of ws.tasks) {
+    if (!task.repeat || !task.dueDate) continue
+    const key = task.seriesId ?? task.id
+    const list = series.get(key) ?? []
+    list.push(task)
+    series.set(key, list)
+  }
+  if (series.size === 0) return ws
+
+  const tasks = [...ws.tasks]
+  const now = new Date().toISOString()
+  let changed = false
+
+  for (const [key, list] of series) {
+    list.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+    const latest = list[list.length - 1]
+    if (!latest.repeat || !latest.dueDate) continue
+
+    // 找到今天之前（含今天）的最后一个周期日
+    let next = nextRepeatDate(latest.repeat, latest.dueDate)
+    let current = latest.dueDate
+    let guard = 0
+    while (next <= today && guard < 500) {
+      current = next
+      next = nextRepeatDate(latest.repeat, next)
+      guard += 1
+    }
+    if (current <= latest.dueDate) continue
+    if (tasks.some((task) => (task.seriesId ?? task.id) === key && task.dueDate === current)) {
+      continue
+    }
+
+    const target = sortedColumns(ws, latest.projectId).find((column) => !column.isDone)
+    if (!target) continue
+
+    tasks.push({
+      ...latest,
+      id: uid('t'),
+      columnId: target.id,
+      order: nextOrder(tasks.filter((task) => task.columnId === target.id)),
+      tagIds: [...latest.tagIds],
+      dueDate: current,
+      completedAt: null,
+      repeat: latest.repeat,
+      seriesId: key,
+      createdAt: now,
+      updatedAt: now,
+    })
+    changed = true
+  }
+
+  return changed ? { ...ws, tasks } : ws
+}
+
+export interface ProjectedOccurrence {
+  date: string
+  task: Task
+  summary: string
+}
+
+/**
+ * 日历用的「未来周期预告」：从每个系列最近一条任务往后展开到 rangeEnd。
+ * 只返回今天之后的日期，已经到期的由 materializeRecurring 变成真实任务。
+ */
+export function projectedOccurrences(
+  ws: Workspace,
+  projectId: string,
+  rangeStart: string,
+  rangeEnd: string,
+  today = todayISO(),
+): ProjectedOccurrence[] {
+  const latestBySeries = new Map<string, Task>()
+  for (const task of ws.tasks) {
+    if (task.projectId !== projectId || !task.repeat || !task.dueDate) continue
+    const key = task.seriesId ?? task.id
+    const current = latestBySeries.get(key)
+    if (!current || (task.dueDate ?? '') > (current.dueDate ?? '')) {
+      latestBySeries.set(key, task)
+    }
+  }
+
+  const occurrences: ProjectedOccurrence[] = []
+  for (const [key, task] of latestBySeries) {
+    if (!task.repeat || !task.dueDate) continue
+    let date = nextRepeatDate(task.repeat, task.dueDate)
+    let guard = 0
+    while (date <= rangeEnd && guard < 400) {
+      if (date >= rangeStart && date > today) {
+        const exists = ws.tasks.some(
+          (item) => (item.seriesId ?? item.id) === key && item.dueDate === date,
+        )
+        if (!exists) {
+          occurrences.push({ date, task, summary: repeatSummary(task.repeat) })
         }
-      : task,
-  )
+      }
+      const following = nextRepeatDate(task.repeat, date)
+      if (following <= date) break
+      date = following
+      guard += 1
+    }
+  }
 
-  const spawned = spawnNextTask(ws, placed, nowISO)
-  return { ...ws, tasks: spawned ? [...tasks, spawned] : tasks }
+  return occurrences.sort((a, b) => a.date.localeCompare(b.date))
 }

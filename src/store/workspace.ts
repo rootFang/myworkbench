@@ -4,7 +4,7 @@ import { todayISO } from '../lib/dates'
 import { uid } from '../lib/id'
 import { ORDER_STEP, nextOrder, sortByOrder, topOrder } from '../lib/order'
 import { loadFromDisk, scheduleSave, setSaveErrorHandler } from '../lib/persistence'
-import { completeTask } from '../lib/recurrence'
+import { completeTask, materializeRecurring } from '../lib/recurrence'
 import {
   clampInterval,
   normalizeWeekdays,
@@ -72,6 +72,7 @@ interface WorkspaceStore {
   setSmartView: (view: SmartView) => void
   openTimesheet: () => void
   openReport: () => void
+  syncRecurrence: () => void
   setProjectView: (projectId: string, view: ViewMode) => void
 
   upsertWorkEntry: (
@@ -165,6 +166,11 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         const seeded = !ws
         if (!ws) ws = createSeedWorkspace()
 
+        // 启动时把已经到期的周期任务补成真实任务
+        const beforeSync = ws
+        ws = materializeRecurring(ws)
+        const synced = ws !== beforeSync
+
         const settings = ws.settings
         const lastProject =
           ws.projects.find((p) => p.id === settings.lastProjectId) ?? ws.projects[0] ?? null
@@ -177,7 +183,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
           activeSmart: lastSmart,
         })
 
-        if (seeded) scheduleSave(ws)
+        if (seeded || synced) scheduleSave(ws)
         if (note) get().notify(note, 'info')
       })()
       return hydrationPromise
@@ -211,6 +217,12 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     openTimesheet: () => set({ activeModule: 'timesheet', activeSmart: null }),
 
     openReport: () => set({ activeModule: 'report', activeSmart: null }),
+
+    syncRecurrence: () => {
+      const ws = get().ws
+      const next = materializeRecurring(ws)
+      if (next !== ws) commit(next)
+    },
 
     upsertWorkEntry: (date, patch) => {
       const ws = get().ws
@@ -369,25 +381,23 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const column = ws.columns.find((c) => c.id === columnId)
       if (!column) return
       const now = nowISO()
-      const newlyDone = ws.tasks.filter((t) => t.columnId === columnId && !t.completedAt)
 
-      let next: Workspace = {
+      commit({
         ...ws,
         columns: ws.columns.map((c) =>
           c.projectId === column.projectId ? { ...c, isDone: c.id === columnId } : c,
         ),
         tasks: ws.tasks.map((t) =>
-          t.columnId === columnId && !t.completedAt ? { ...t, completedAt: now, updatedAt: now } : t,
+          t.columnId === columnId && !t.completedAt
+            ? {
+                ...t,
+                completedAt: now,
+                updatedAt: now,
+                seriesId: t.seriesId ?? (t.repeat ? t.id : null),
+              }
+            : t,
         ),
-      }
-
-      // 这一列里的周期任务也要生成下一次
-      for (const task of newlyDone) {
-        const current = next.tasks.find((t) => t.id === task.id)
-        if (current) next = completeTask(next, current.id, { columnId, order: current.order }, now)
-      }
-
-      commit(next)
+      })
     },
 
     moveColumn: (columnId, targetIndex) => {
@@ -413,8 +423,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const anchor = dueDate ?? todayISO()
       const repeat = extra.repeat ? normalizeRepeatRule(extra.repeat, anchor) : null
       const finalDueDate = dueDate ?? (repeat ? anchor : null)
+      const id = uid('t')
       const task: Task = {
-        id: uid('t'),
+        id,
         projectId: column.projectId,
         columnId,
         title: trimmed,
@@ -428,7 +439,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         updatedAt: now,
         completedAt: column.isDone ? now : null,
         repeat: column.isDone ? null : repeat,
-        seriesId: null,
+        seriesId: !column.isDone && repeat ? id : null,
       }
       commit({ ...ws, tasks: [...ws.tasks, task] })
       return task.id
@@ -436,20 +447,36 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
     updateTask: (taskId, patch) => {
       const ws = get().ws
+      const target = ws.tasks.find((task) => task.id === taskId)
+      if (!target) return
       const stamp = nowISO()
-      commit({
-        ...ws,
-        tasks: ws.tasks.map((t) => {
-          if (t.id !== taskId) return t
+      const seriesKey = target.seriesId ?? target.id
+      const repeatTouched = patch.repeat !== undefined
+      const anchor = (patch.dueDate !== undefined ? patch.dueDate : target.dueDate) ?? todayISO()
+      const normalizedRepeat =
+        repeatTouched && patch.repeat ? normalizeRepeatRule(patch.repeat, anchor) : null
+
+      const tasks = ws.tasks.map((t) => {
+        if (t.id === taskId) {
           const next = { ...t, ...patch, updatedAt: stamp }
           // 清空日期时一并清空时间，避免留下无主的时间点
           if (patch.dueDate === null) next.dueTime = null
           // 周期任务必须有日期；没有时以今天为基准
-          if (next.repeat && !next.dueDate) next.dueDate = todayISO()
-          if (next.repeat) next.repeat = normalizeRepeatRule(next.repeat, next.dueDate ?? todayISO())
+          if (next.repeat) {
+            if (!next.dueDate) next.dueDate = todayISO()
+            next.repeat = normalizeRepeatRule(next.repeat, next.dueDate)
+            next.seriesId = next.seriesId ?? next.id
+          }
           return next
-        }),
+        }
+        // 周期规则属于整个系列，改一次就同步到同系列的其他任务
+        if (repeatTouched && t.seriesId === seriesKey) {
+          return { ...t, repeat: normalizedRepeat, updatedAt: stamp }
+        }
+        return t
       })
+
+      commit(materializeRecurring({ ...ws, tasks }))
     },
 
     deleteTask: (taskId) => {
@@ -472,8 +499,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         const order = target
           ? nextOrder(ws.tasks.filter((t) => t.columnId === target.id && t.id !== taskId))
           : task.order
-        // 有周期规则时，完成当前任务并自动生成下一次
         commit(completeTask(ws, taskId, { columnId: target?.id ?? task.columnId, order }, now))
+        get().syncRecurrence()
       } else {
         const target = firstColumn ?? null
         const order = target ? topOrder(ws.tasks.filter((t) => t.columnId === target.id)) : task.order
@@ -523,6 +550,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       }
 
       commit(next)
+      if (completing) get().syncRecurrence()
     },
 
     ensureTag: (name) => {

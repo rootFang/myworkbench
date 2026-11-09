@@ -10,7 +10,6 @@ import { CSS } from '@dnd-kit/utilities'
 import { Fragment, useState, type CSSProperties } from 'react'
 import { useStore } from '../store/workspace'
 import type { Column, Tag, Task } from '../types'
-import { QuickAdd } from './QuickAdd'
 import { TaskCard, TaskCardView } from './TaskCard'
 import type { DropTarget } from './dnd/useTaskDnd'
 import { useTaskDnd } from './dnd/useTaskDnd'
@@ -169,7 +168,6 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
         </SortableContext>
         {showLineAt(tasks.length) && <div className="drop-line" />}
         {tasks.length === 0 && <div className="column-empty">拖拽任务到这里</div>}
-        <QuickAdd columnId={column.id} />
       </div>
     </section>
   )

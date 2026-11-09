@@ -93,8 +93,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
       dueDate,
       dueTime,
       tagIds,
-      // 未完成时先写入规则，移动完成列时由 moveTask 生成下一次并清理规则
-      repeat: latest.completedAt && done ? null : repeat,
+      repeat,
     })
 
     if (columnId && columnId !== latest.columnId) {
@@ -210,21 +209,15 @@ function DrawerInner({ taskId }: { taskId: string }) {
 
           <div className="field">
             <span className="field-label">重复</span>
-            {done ? (
-              <p className="field-note">
-                {task.seriesId ? '本次完成后，下一次已自动排期。' : '已完成的任务不再重复。'}
-              </p>
-            ) : (
-              <RepeatPicker
-                value={repeat}
-                dueDate={dueDate}
-                onChange={(rule) => {
-                  // 周期任务需要锚点日期，没有就默认今天
-                  if (rule && !dueDate) setDueDate(todayISO())
-                  setRepeat(rule)
-                }}
-              />
-            )}
+            <RepeatPicker
+              value={repeat}
+              dueDate={dueDate}
+              onChange={(rule) => {
+                // 周期任务需要锚点日期，没有就默认今天
+                if (rule && !dueDate) setDueDate(todayISO())
+                setRepeat(rule)
+              }}
+            />
           </div>
 
           <div className="field">

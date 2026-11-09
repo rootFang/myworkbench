@@ -831,87 +831,6 @@ html[data-theme='dark'] .task-card:hover {
   border-color: var(--success);
 }
 
-/* ---------------- 快速添加 ---------------- */
-
-.quick-add-trigger {
-  width: 100%;
-  padding: 7px 8px;
-  border: none;
-  border-radius: 7px;
-  background: none;
-  color: var(--text-faint);
-  font-size: 12.5px;
-  text-align: left;
-}
-
-.quick-add-trigger:hover {
-  background: var(--hover);
-  color: var(--text-muted);
-}
-
-.quick-add {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.quick-add-title {
-  width: 100%;
-  padding: 9px 11px;
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  outline: none;
-  box-shadow: 0 0 0 3.5px var(--accent-soft);
-}
-
-.quick-add-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
-.quick-add-row input[type='date'],
-.quick-add-row select {
-  flex: 1 1 70px;
-  min-width: 0;
-  height: 29px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  outline: none;
-}
-
-.quick-add-row input[type='date'] {
-  flex: 0 0 112px;
-}
-
-.quick-add-row input[type='date']:focus,
-.quick-add-row select:focus {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.quick-add-submit {
-  flex: 0 0 auto;
-  height: 29px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.quick-add-hint {
-  padding-left: 2px;
-  font-size: 10.5px;
-  color: var(--text-faint);
-}
-
 /* ---------------- 列表视图 ---------------- */
 
 .list-view,
@@ -1315,6 +1234,26 @@ html[data-theme='dark'] .task-card:hover {
   text-decoration: line-through;
 }
 
+.cal-chip.projected {
+  border: 1px dashed var(--border-strong);
+  border-left: 3px solid var(--accent);
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0.9;
+}
+
+.cal-chip.projected:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cal-chip-repeat {
+  margin-right: 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-style: normal;
+}
+
 .cal-chip-time {
   margin-right: 4px;
   color: var(--text-faint);
@@ -1401,6 +1340,14 @@ html[data-theme='dark'] .task-card:hover {
 .day-row.done span {
   color: var(--text-faint);
   text-decoration: line-through;
+}
+
+.day-row.projected span {
+  color: var(--text-muted);
+}
+
+.day-row.projected .day-row-time {
+  color: var(--accent);
 }
 
 /* ---------------- 抽屉 ---------------- */

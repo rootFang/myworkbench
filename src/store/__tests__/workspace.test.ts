@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWorkspace } from '../../lib/__tests__/fixtures'
+import { materializeRecurring, projectedOccurrences } from '../../lib/recurrence'
 import { useStore } from '../workspace'
 
 vi.mock('../../lib/persistence', () => ({
@@ -112,7 +113,7 @@ describe('workspace store', () => {
     expect(created?.repeat?.weekdays).toHaveLength(1)
   })
 
-  it('完成周期任务后自动生成下一次，并移走重复规则', () => {
+  it('完成周期任务后保留规则，不会立刻复制下一条', () => {
     const id = state().addTask('c1', '每周同步', '2099-01-05', '10:00', {
       repeat: { freq: 'weekly', interval: 1, weekdays: [1] },
     }) as string
@@ -121,25 +122,60 @@ describe('workspace store', () => {
 
     const done = task(id)
     expect(done?.completedAt).not.toBeNull()
-    expect(done?.repeat).toBeNull()
+    expect(done?.repeat?.freq).toBe('weekly')
     expect(done?.seriesId).toBe(id)
-
-    const next = state().ws.tasks.find((item) => item.id !== id && item.seriesId === id)
-    expect(next).toBeTruthy()
-    expect(next?.dueDate).toBe('2099-01-12')
-    expect(next?.columnId).toBe('c1')
-    expect(next?.repeat?.freq).toBe('weekly')
+    expect(state().ws.tasks.filter((item) => item.seriesId === id)).toHaveLength(1)
   })
 
-  it('拖进完成列同样会生成下一次', () => {
+  it('到了下一周会补出当周任务，且不重复生成', () => {
+    const id = state().addTask('c1', '周会', '2026-11-02', null, {
+      repeat: { freq: 'weekly', interval: 1, weekdays: [1] },
+    }) as string
+
+    const ws = state().ws
+    const synced = materializeRecurring(ws, '2026-11-09')
+    const current = synced.tasks.find(
+      (item) => item.seriesId === id && item.dueDate === '2026-11-09',
+    )
+    expect(current).toBeTruthy()
+    expect(current?.id).not.toBe(id)
+
+    const again = materializeRecurring(synced, '2026-11-09')
+    expect(again).toBe(synced)
+    expect(again.tasks.filter((item) => item.seriesId === id)).toHaveLength(2)
+  })
+
+  it('日历会展开未来每一次，已到期的不会再重复显示', () => {
+    const id = state().addTask('c1', '每周例会', '2026-11-02', null, {
+      repeat: { freq: 'weekly', interval: 1, weekdays: [1] },
+    }) as string
+    const synced = materializeRecurring(state().ws, '2026-11-09')
+    const projected = projectedOccurrences(
+      synced,
+      'p1',
+      '2026-11-09',
+      '2026-12-07',
+      '2026-11-09',
+    )
+    expect(projected.map((item) => item.date)).toEqual([
+      '2026-11-16',
+      '2026-11-23',
+      '2026-11-30',
+      '2026-12-07',
+    ])
+    expect(projected.every((item) => item.task.seriesId === id)).toBe(true)
+  })
+
+  it('拖进完成列只改完成状态，周期规则保留', () => {
     const id = state().addTask('c1', '双周会', '2099-01-05', null, {
       repeat: { freq: 'weekly', interval: 2, weekdays: [1] },
     }) as string
 
     state().moveTask(id, 'c3', 0)
 
-    const next = state().ws.tasks.find((item) => item.id !== id && item.seriesId === id)
-    expect(next?.dueDate).toBe('2099-01-19')
+    expect(task(id)?.completedAt).not.toBeNull()
+    expect(task(id)?.repeat?.freq).toBe('weekly')
+    expect(state().ws.tasks.filter((item) => item.seriesId === id)).toHaveLength(1)
   })
 
   it('直接添加到完成列的任务不会保留周期', () => {

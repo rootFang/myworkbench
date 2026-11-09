@@ -2,9 +2,17 @@ import { addMonths, format } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { PRIORITY_COLOR, WEEKDAYS } from '../lib/constants'
 import { formatMonthTitle, fromISODate, monthGrid, toISODate, todayISO } from '../lib/dates'
+import { projectedOccurrences } from '../lib/recurrence'
+import { repeatSummary } from '../lib/repeat'
 import { sortedColumns, unscheduledCount } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Task } from '../types'
+
+interface CalendarItem {
+  task: Task
+  projected: boolean
+  summary: string
+}
 
 export function CalendarView({ projectId }: { projectId: string }) {
   const ws = useStore((s) => s.ws)
@@ -19,28 +27,41 @@ export function CalendarView({ projectId }: { projectId: string }) {
   const columns = sortedColumns(ws, projectId)
   const targetColumn = columns.find((c) => !c.isDone) ?? columns[0]
   const unscheduled = unscheduledCount(ws, projectId)
+  const today = todayISO()
+
+  const cells = useMemo(
+    () => monthGrid(cursor.getFullYear(), cursor.getMonth()),
+    [cursor],
+  )
 
   const byDate = useMemo(() => {
-    const map = new Map<string, Task[]>()
+    const map = new Map<string, CalendarItem[]>()
     for (const task of ws.tasks) {
       if (task.projectId !== projectId || !task.dueDate) continue
       const list = map.get(task.dueDate) ?? []
-      list.push(task)
+      list.push({ task, projected: false, summary: '' })
       map.set(task.dueDate, list)
     }
+
+    const start = cells[0] ? toISODate(cells[0]) : today
+    const end = cells[cells.length - 1] ? toISODate(cells[cells.length - 1]) : today
+    for (const occurrence of projectedOccurrences(ws, projectId, start, end, today)) {
+      const list = map.get(occurrence.date) ?? []
+      list.push({ task: occurrence.task, projected: true, summary: occurrence.summary })
+      map.set(occurrence.date, list)
+    }
+
     for (const list of map.values()) {
       list.sort(
         (a, b) =>
-          Number(Boolean(a.completedAt)) - Number(Boolean(b.completedAt)) ||
-          (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99') ||
-          b.priority - a.priority,
+          Number(a.projected) - Number(b.projected) ||
+          Number(Boolean(a.task.completedAt)) - Number(Boolean(b.task.completedAt)) ||
+          (a.task.dueTime ?? '99:99').localeCompare(b.task.dueTime ?? '99:99') ||
+          b.task.priority - a.task.priority,
       )
     }
     return map
-  }, [ws.tasks, projectId])
-
-  const cells = monthGrid(cursor.getFullYear(), cursor.getMonth())
-  const today = todayISO()
+  }, [ws, projectId, cells, today])
 
   const submit = () => {
     if (!addingDate || !draft.trim() || !targetColumn) return
@@ -49,7 +70,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
     setAddingDate(null)
   }
 
-  const expandedTasks = expanded ? (byDate.get(expanded) ?? []) : []
+  const expandedItems = expanded ? (byDate.get(expanded) ?? []) : []
 
   return (
     <div className="calendar-view">
@@ -132,17 +153,29 @@ export function CalendarView({ projectId }: { projectId: string }) {
                 </button>
               </div>
               <div className="cal-tasks">
-                {list.slice(0, 3).map((task) => (
+                {list.slice(0, 3).map((item) => (
                   <button
-                    key={task.id}
+                    key={`${item.task.id}-${item.projected ? 'p' : 'r'}`}
                     type="button"
-                    className={`cal-chip${task.completedAt ? ' done' : ''}`}
-                    style={{ borderLeftColor: PRIORITY_COLOR[task.priority] }}
-                    onClick={() => openDrawer(task.id)}
-                    title={task.dueTime ? `${task.dueTime} ${task.title}` : task.title}
+                    className={`cal-chip${item.projected ? ' projected' : ''}${
+                      !item.projected && item.task.completedAt ? ' done' : ''
+                    }`}
+                    style={{ borderLeftColor: PRIORITY_COLOR[item.task.priority] }}
+                    onClick={() => openDrawer(item.task.id)}
+                    title={
+                      item.projected
+                        ? `重复任务 · ${item.summary}（当前 ${item.task.dueDate ?? ''}）`
+                        : item.task.dueTime
+                          ? `${item.task.dueTime} ${item.task.title}`
+                          : item.task.title
+                    }
                   >
-                    {task.dueTime && <em className="cal-chip-time">{task.dueTime}</em>}
-                    {task.title}
+                    {item.projected ? (
+                      <em className="cal-chip-repeat">↻</em>
+                    ) : (
+                      item.task.dueTime && <em className="cal-chip-time">{item.task.dueTime}</em>
+                    )}
+                    {item.task.title}
                   </button>
                 ))}
                 {list.length > 3 && (
@@ -167,26 +200,31 @@ export function CalendarView({ projectId }: { projectId: string }) {
               </button>
             </header>
             <div className="day-list">
-              {expandedTasks.map((task) => (
+              {expandedItems.map((item) => (
                 <button
-                  key={task.id}
+                  key={`${item.task.id}-${item.projected ? 'p' : 'r'}`}
                   type="button"
-                  className={`day-row${task.completedAt ? ' done' : ''}`}
+                  className={`day-row${item.projected ? ' projected' : ''}${
+                    !item.projected && item.task.completedAt ? ' done' : ''
+                  }`}
                   onClick={() => {
                     setExpanded(null)
-                    openDrawer(task.id)
+                    openDrawer(item.task.id)
                   }}
                 >
-                  <i style={{ background: PRIORITY_COLOR[task.priority] }} />
-                  {task.dueTime && <em className="day-row-time">{task.dueTime}</em>}
-                  <span>{task.title}</span>
+                  <i style={{ background: PRIORITY_COLOR[item.task.priority] }} />
+                  {item.projected ? (
+                    <em className="day-row-time">↻ {repeatSummary(item.task.repeat)}</em>
+                  ) : (
+                    item.task.dueTime && <em className="day-row-time">{item.task.dueTime}</em>
+                  )}
+                  <span>{item.task.title}</span>
                 </button>
               ))}
             </div>
           </div>
         </>
       )}
-
     </div>
   )
 }

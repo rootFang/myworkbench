@@ -97,7 +97,7 @@ src/                        前端
 │  ├─ order.ts              列内排序算法
 │  ├─ dates.ts              本地日期、截止文案
 │  ├─ repeat.ts             周期规则、下一次日期
-│  ├─ recurrence.ts         完成后生成下一次任务
+│  ├─ recurrence.ts         到期补生成、日历周期预告
 │  ├─ report.ts             周报聚合与 CSV
 │  ├─ worktime.ts           工时计算（纯函数）
 │  ├─ seed.ts               空库与示例数据
@@ -153,7 +153,7 @@ interface Task {
   createdAt: string
   updatedAt: string
   completedAt: string | null
-  repeat: RepeatRule | null           // 周期规则；完成后转移到下一次
+  repeat: RepeatRule | null           // 周期规则；同一系列共享
   seriesId: string | null             // 同一周期系列共享 ID
 }
 
@@ -291,17 +291,21 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 
 ### 6.8 周期任务
 
-**模型**：规则存在当前任务上（`repeat`），不预生成未来实例；同一系列用 `seriesId` 追溯。
+**模型**：规则存在任务上（`repeat`），同一系列用 `seriesId` 追溯。不预生成未来卡片，避免看板堆积。
 
-**完成时**（勾选 / 拖入完成列 / 详情改状态都走同一条链路）：
+**三条链路**：
 
-1. 当前任务写入 `completedAt`，`seriesId` 保留，`repeat` 清空
-2. `spawnNextTask()` 取看板第一个未完成列，生成下一条任务：标题、备注、优先级、标签不变，`dueDate` 按规则前进
-3. `nextOccurrenceAfter()` 会从原日期连续前进到「今天之后」，避免补做旧任务时立刻又出现一条逾期任务
+1. **完成**：只写 `completedAt`，保留 `repeat` 和 `seriesId`，不复制下一条
+2. **日历展开**：`projectedOccurrences()` 从每个系列最近一条任务往后推算到当前月网格末尾，返回「未来预告」；这些日期只渲染，不落库
+3. **到期生成**：`materializeRecurring()` 在启动、跨天、窗口重新聚焦、完成/改规则后运行，把「今天及以前」的最近一次补成真实任务；只补最近一次，不把过去错过的每周全部铺出来
 
 **每周计算**：以周一为一周起点，`weekdays` 可多选；间隔 N 周时，只在「相对基准周的第 N 周」里取下一个匹配的星期。月末用 `addMonths` 自然夹紧（1/31 → 2/28）。
 
-**取舍**：完成实例不再保留规则，避免用户把它拖出完成列再拖回来时重复生成。
+**取舍**：
+
+- 完成记录独立保留，周报可以按次统计
+- 未来在日历里可见，但不占看板、不写数据
+- 修改规则会同步到同系列任务；`seriesId` 为空的老任务在首次设置规则时补上
 
 ### 6.9 周报
 
@@ -330,7 +334,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 抽屉用本地 `useState` 初始化草稿，编辑不写 store
 - `dirty` 由草稿与库中任务逐字段比较得出
 - 保存：先用 `updateTask` 写入字段，再按需 `moveTask` 处理列变化；随后关闭
-- 先写字段再移动列，保证「改日期 + 标记完成」时下一次周期任务按新日期计算
+- 先写字段再移动列，保证状态与日期落在同一次保存里
 - 关闭（× / 取消 / Esc / 遮罩）在 dirty 时弹确认
 - 完成状态与「状态」列联动，避免两套事实源
 
@@ -384,7 +388,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（7 个文件 / 66 项） | 排序、日期、智能视图、工时、周期规则、周报、store 动作 |
+| 纯逻辑 | vitest（7 个文件 / 68 项） | 排序、日期、智能视图、工时、周期规则、周报、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |

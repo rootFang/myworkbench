@@ -214,7 +214,7 @@ export function RepeatPicker({
             </div>
           )}
 
-          <p className="repeat-hint">完成一次后，自动生成下一次任务。</p>
+          <p className="repeat-hint">日历会提前显示后续安排，到了那周自动生成任务。</p>
         </div>
       )}
     </div>
