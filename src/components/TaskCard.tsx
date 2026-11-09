@@ -31,6 +31,7 @@ export function TaskCardView({ task, tags, overlay = false }: ViewProps) {
       <span className="prio-bar" style={{ background: PRIORITY_COLOR[task.priority] }} />
       <div className="task-main">
         <div className={`task-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</div>
+        {task.outcome.trim() && <div className="task-outcome">{task.outcome}</div>}
         {(taskTags.length > 0 || due || task.repeat) && (
           <div className="task-meta">
             {task.repeat && (

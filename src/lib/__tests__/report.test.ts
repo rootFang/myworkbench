@@ -21,6 +21,7 @@ function completedWorkspace(): Workspace {
   )
   patchTask(ws, 't1', {
     title: '首页视觉稿',
+    outcome: '交付 3 版方案，确定蓝色主视觉',
     completedAt: localISO(2026, 11, 10),
   })
   patchTask(ws, 't2', {
@@ -76,6 +77,7 @@ describe('周报', () => {
     const csv = weeklyReportCSV(ws, weekRange(0, new Date(2026, 10, 11, 12)))
     expect(csv.startsWith('\ufeff')).toBe(true)
     expect(csv).toContain('"报告,含逗号"')
+    expect(csv).toContain('交付 3 版方案，确定蓝色主视觉')
     expect(csv).toContain('周报,2026-11-09 至 2026-11-15')
     expect(csv).toContain('测试项目,2')
     expect(csv).toContain('项目二,1')

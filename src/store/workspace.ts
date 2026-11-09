@@ -430,6 +430,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         columnId,
         title: trimmed,
         notes: '',
+        outcome: '',
         order: nextOrder(ws.tasks.filter((t) => t.columnId === columnId)),
         priority: 0,
         tagIds: [],

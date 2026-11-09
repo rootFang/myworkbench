@@ -126,7 +126,12 @@ export function ReportView() {
                         onClick={() => openDrawer(task.id)}
                       >
                         <span className="report-time">{completedLabel(task)}</span>
-                        <span className="report-task">{task.title}</span>
+                        <span className="report-task">
+                          <span className="report-task-title">{task.title}</span>
+                          {task.outcome.trim() && (
+                            <span className="report-outcome">{task.outcome}</span>
+                          )}
+                        </span>
                         <span className="report-context">
                           {tags || (task.dueDate ? `截止 ${task.dueDate.slice(5).replace('-', '/')}` : '')}
                         </span>

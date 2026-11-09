@@ -52,7 +52,10 @@ function TaskRow({ task, tags }: { task: Task; tags: Tag[] }) {
       >
         {task.completedAt ? '✓' : ''}
       </button>
-      <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+      <div className="row-main">
+        <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+        {task.outcome.trim() && <span className="row-outcome">{task.outcome}</span>}
+      </div>
       {task.repeat && (
         <span className="repeat-chip" title={`重复：${repeatSummary(task.repeat)}`}>
           ↻
@@ -185,7 +188,10 @@ export function SmartListView({ view }: { view: SmartView }) {
             >
               {task.completedAt ? '✓' : ''}
             </button>
-            <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+            <div className="row-main">
+              <span className={`row-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</span>
+              {task.outcome.trim() && <span className="row-outcome">{task.outcome}</span>}
+            </div>
             {task.repeat && (
               <span className="repeat-chip" title={`重复：${repeatSummary(task.repeat)}`}>
                 ↻

@@ -145,6 +145,7 @@ interface Task {
   columnId: string
   title: string
   notes: string
+  outcome: string                    // 成果：交付/达成结果，周报展示
   order: number                       // 列内顺序，步长 1024
   priority: 0 | 1 | 2 | 3             // 无/低/中/高
   tagIds: string[]
@@ -313,6 +314,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 聚合：按 `projectId` 分组，项目顺序沿用侧栏 `order`；组内按完成时间升序
 - 指标：总数、涉及项目数、日均（总数 / 7）
 - 导出：`lib/report.ts` 生成带 BOM 的 UTF-8 CSV（CRLF），Rust 侧 `export_text_file` 直接写文本，不做 JSON 校验
+- CSV 列：项目、任务、成果、状态列、优先级、标签、完成时间、截止日期
 - CSV 两段式：明细表 + 项目完成数汇总，便于 Excel 直接透视
 
 ---

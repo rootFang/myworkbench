@@ -51,6 +51,7 @@ export function createSeedWorkspace(): Workspace {
   const base = {
     projectId,
     notes: '',
+    outcome: '',
     tagIds: [] as string[],
     dueDate: null as string | null,
     dueTime: null as string | null,

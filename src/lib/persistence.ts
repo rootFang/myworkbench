@@ -94,6 +94,7 @@ function normalize(raw: unknown): Workspace | null {
     tasks: data.tasks.map((task) => ({
       ...task,
       dueTime: task.dueTime ?? null,
+      outcome: task.outcome ?? '',
       repeat: normalizeRepeat(task.repeat),
       seriesId: task.seriesId ?? null,
     })),

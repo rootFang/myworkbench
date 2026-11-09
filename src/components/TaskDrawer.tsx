@@ -27,6 +27,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
 
   const [title, setTitle] = useState(task?.title ?? '')
   const [notes, setNotes] = useState(task?.notes ?? '')
+  const [outcome, setOutcome] = useState(task?.outcome ?? '')
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 0)
   const [dueDate, setDueDate] = useState<string | null>(task?.dueDate ?? null)
   const [dueTime, setDueTime] = useState<string | null>(task?.dueTime ?? null)
@@ -46,6 +47,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
   const dirty = task
     ? title.trim() !== task.title ||
       notes !== task.notes ||
+      outcome !== task.outcome ||
       priority !== task.priority ||
       dueDate !== task.dueDate ||
       dueTime !== task.dueTime ||
@@ -89,6 +91,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
     updateTask(latest.id, {
       title: title.trim(),
       notes,
+      outcome,
       priority,
       dueDate,
       dueTime,
@@ -229,10 +232,21 @@ function DrawerInner({ taskId }: { taskId: string }) {
             <span className="field-label">备注</span>
             <textarea
               className="notes-input"
-              rows={4}
+              rows={3}
               placeholder="补充说明、链接、验收标准…"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span className="field-label">成果</span>
+            <textarea
+              className="notes-input outcome-input"
+              rows={3}
+              placeholder="这次交付了什么、达成了什么结果…（周报会展示）"
+              value={outcome}
+              onChange={(event) => setOutcome(event.target.value)}
             />
           </label>
 

@@ -106,7 +106,7 @@ export function weeklyReportCSV(ws: Workspace, range: WeekRange): string {
   lines.push(csvRow(['生成时间', stamp]))
   lines.push(csvRow(['完成任务', report.total]))
   lines.push('')
-  lines.push(csvRow(['项目', '任务', '状态列', '优先级', '标签', '完成时间', '截止日期']))
+  lines.push(csvRow(['项目', '任务', '成果', '状态列', '优先级', '标签', '完成时间', '截止日期']))
 
   for (const group of report.groups) {
     for (const task of group.tasks) {
@@ -120,6 +120,7 @@ export function weeklyReportCSV(ws: Workspace, range: WeekRange): string {
         csvRow([
           group.project.name,
           task.title,
+          task.outcome,
           column?.name ?? '',
           PRIORITY_LABEL[task.priority],
           tags,

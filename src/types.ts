@@ -39,6 +39,8 @@ export interface Task {
   columnId: string
   title: string
   notes: string
+  /** 任务成果：做成了什么、交付了什么，周报会展示 */
+  outcome: string
   order: number
   priority: Priority
   tagIds: string[]
