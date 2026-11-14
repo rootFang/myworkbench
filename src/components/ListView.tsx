@@ -7,6 +7,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { Fragment, type CSSProperties } from 'react'
 import { PRIORITY_COLOR, PRIORITY_LABEL } from '../lib/constants'
+import { overdueTasks } from '../lib/columns'
 import { dueInfo } from '../lib/dates'
 import { repeatSummary } from '../lib/repeat'
 import { smartTasks } from '../lib/selectors'
@@ -154,18 +155,67 @@ const EMPTY_TEXT: Record<SmartView, string> = {
   done: '还没有完成的任务。',
 }
 
+/** 收件箱顶部的逾期提示：任务已被自动移到「逾期任务」列。 */
+function InboxOverdueNotice({ tasks }: { tasks: Task[] }) {
+  const ws = useStore((s) => s.ws)
+  const openDrawer = useStore((s) => s.openDrawer)
+  const shown = tasks.slice(0, 4)
+
+  return (
+    <div className="inbox-alert" role="status">
+      <div className="inbox-alert-head">
+        <span className="inbox-alert-badge" aria-hidden>
+          !
+        </span>
+        <div>
+          <strong>{tasks.length} 个任务已逾期</strong>
+          <p>已自动移到各项目的「逾期任务」列，点任务名可以直接处理。</p>
+        </div>
+      </div>
+      <div className="inbox-alert-list">
+        {shown.map((task) => {
+          const project = ws.projects.find((p) => p.id === task.projectId)
+          const due = dueInfo(task)
+          return (
+            <button
+              key={task.id}
+              type="button"
+              className="inbox-alert-item"
+              onClick={() => openDrawer(task.id)}
+            >
+              <span className="inbox-alert-title">{task.title}</span>
+              <span className="inbox-alert-meta">
+                {project?.name ?? '未知项目'}
+                {due ? ` · ${due.text}` : ''}
+              </span>
+            </button>
+          )
+        })}
+        {tasks.length > shown.length && (
+          <div className="inbox-alert-more">还有 {tasks.length - shown.length} 个逾期任务…</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function SmartListView({ view }: { view: SmartView }) {
   const ws = useStore((s) => s.ws)
   const openDrawer = useStore((s) => s.openDrawer)
   const toggleComplete = useStore((s) => s.toggleComplete)
   const tasks = smartTasks(ws, view)
+  const overdue = view === 'inbox' ? overdueTasks(ws) : []
 
-  if (tasks.length === 0) {
+  if (tasks.length === 0 && overdue.length === 0) {
     return <div className="empty-panel">{EMPTY_TEXT[view]}</div>
   }
 
   return (
     <div className="smart-list">
+      {overdue.length > 0 && <InboxOverdueNotice tasks={overdue} />}
+      {tasks.length === 0 && overdue.length > 0 && (
+        <div className="inbox-empty-hint">{EMPTY_TEXT[view]}</div>
+      )}
       {tasks.map((task) => {
         const project = ws.projects.find((p) => p.id === task.projectId)
         const column = ws.columns.find((c) => c.id === task.columnId)

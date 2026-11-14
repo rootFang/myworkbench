@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWorkspace } from '../../lib/__tests__/fixtures'
+import { todayISO } from '../../lib/dates'
 import { materializeRecurring, projectedOccurrences } from '../../lib/recurrence'
 import { useStore } from '../workspace'
 
@@ -183,5 +184,10 @@ describe('workspace store', () => {
       repeat: { freq: 'weekly', interval: 1, weekdays: [1] },
     }) as string
     expect(task(id)?.repeat).toBeNull()
+  })
+
+  it('当天到期的新任务自动进入进行中', () => {
+    const id = state().addTask('c1', '今天要做', todayISO()) as string
+    expect(task(id)?.columnId).toBe('c2')
   })
 })

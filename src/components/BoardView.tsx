@@ -34,8 +34,7 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
   const renameColumn = useStore((s) => s.renameColumn)
   const deleteColumn = useStore((s) => s.deleteColumn)
   const setDoneColumn = useStore((s) => s.setDoneColumn)
-  const addTask = useStore((s) => s.addTask)
-  const openDrawer = useStore((s) => s.openDrawer)
+  const openNewTask = useStore((s) => s.openNewTask)
   const askConfirm = useStore((s) => s.askConfirm)
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -55,16 +54,13 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
   const showLineAt = (index: number) =>
     dropTarget !== null && dropTarget.columnId === column.id && dropTarget.index === index
 
-  const createTask = () => {
-    const id = addTask(column.id, '新任务')
-    if (id) openDrawer(id)
-  }
+  const createTask = () => openNewTask(column.id)
 
   return (
     <section
       ref={setNodeRef}
       style={style}
-      className={`board-column${isDragging ? ' is-dragging' : ''}${column.isDone ? ' is-done-col' : ''}`}
+      className={`board-column${isDragging ? ' is-dragging' : ''}${column.isDone ? ' is-done-col' : ''}${column.role === 'overdue' ? ' is-overdue-col' : ''}`}
     >
       <header className="column-head">
         <span className="column-grip" {...attributes} {...listeners} title="拖动调整列顺序">
@@ -125,7 +121,7 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
               >
                 重命名
               </button>
-              {!column.isDone && (
+              {!column.isDone && column.role !== 'overdue' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -136,22 +132,24 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
                   设为完成列
                 </button>
               )}
-              <button
-                type="button"
-                className="danger"
-                onClick={() => {
-                  setMenuOpen(false)
-                  askConfirm({
-                    title: '删除这一列？',
-                    message: `「${column.name}」中的 ${tasks.length} 条任务会移动到第一列，不会被删除。`,
-                    confirmText: '删除列',
-                    danger: true,
-                    onConfirm: () => deleteColumn(column.id),
-                  })
-                }}
-              >
-                删除列
-              </button>
+              {column.role === 'custom' && (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    askConfirm({
+                      title: '删除这一列？',
+                      message: `「${column.name}」中的 ${tasks.length} 条任务会移动到第一列，不会被删除。`,
+                      confirmText: '删除列',
+                      danger: true,
+                      onConfirm: () => deleteColumn(column.id),
+                    })
+                  }}
+                >
+                  删除列
+                </button>
+              )}
             </div>
           </>
         )}

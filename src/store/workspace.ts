@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { PROJECT_COLORS, TAG_COLORS } from '../lib/constants'
+import { ensureColumns, syncDueColumns } from '../lib/columns'
 import { todayISO } from '../lib/dates'
 import { uid } from '../lib/id'
 import { ORDER_STEP, nextOrder, sortByOrder, topOrder } from '../lib/order'
@@ -59,6 +60,8 @@ interface WorkspaceStore {
   activeSmart: SmartView | null
   activeModule: 'timesheet' | 'report' | null
   drawerTaskId: string | null
+  /** 正在为哪一列新建任务（弹出命名框） */
+  newTaskColumnId: string | null
   settingsOpen: boolean
   confirm: ConfirmState | null
   toast: ToastState | null
@@ -111,6 +114,8 @@ interface WorkspaceStore {
 
   openDrawer: (taskId: string) => void
   closeDrawer: () => void
+  openNewTask: (columnId: string) => void
+  closeNewTask: () => void
   openSettings: () => void
   closeSettings: () => void
   setTheme: (theme: Theme) => void
@@ -133,6 +138,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     activeSmart: null,
     activeModule: null,
     drawerTaskId: null,
+    newTaskColumnId: null,
     settingsOpen: false,
     confirm: null,
     toast: null,
@@ -140,7 +146,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     notify: (message, tone = 'info') => {
       const id = Date.now() + Math.floor(Math.random() * 1000)
       set({ toast: { id, message, tone } })
-      window.setTimeout(() => {
+      globalThis.setTimeout(() => {
         if (get().toast?.id === id) set({ toast: null })
       }, 3800)
     },
@@ -166,9 +172,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         const seeded = !ws
         if (!ws) ws = createSeedWorkspace()
 
-        // 启动时把已经到期的周期任务补成真实任务
+        // 补齐系统列（待办/进行中/逾期任务/已完成），再补周期任务，最后按截止日期归位
         const beforeSync = ws
-        ws = materializeRecurring(ws)
+        ws = syncDueColumns(materializeRecurring(ensureColumns(ws)))
         const synced = ws !== beforeSync
 
         const settings = ws.settings
@@ -220,8 +226,19 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
     syncRecurrence: () => {
       const ws = get().ws
-      const next = materializeRecurring(ws)
+      const countOverdue = (workspace: Workspace) => {
+        const roles = new Map(workspace.columns.map((c) => [c.id, c.role]))
+        return workspace.tasks.filter(
+          (t) => !t.completedAt && roles.get(t.columnId) === 'overdue',
+        ).length
+      }
+      const before = countOverdue(ws)
+      const next = syncDueColumns(materializeRecurring(ensureColumns(ws)))
       if (next !== ws) commit(next)
+      const added = countOverdue(next) - before
+      if (added > 0) {
+        get().notify(`${added} 个任务已逾期，已移到「逾期任务」列`, 'info')
+      }
     },
 
     upsertWorkEntry: (date, patch) => {
@@ -280,12 +297,18 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         order: nextOrder(ws.projects),
         view: 'board',
       }
-      const columns = ['待办', '进行中', '已完成'].map((name, index) => ({
+      const columns = [
+        { name: '待办', role: 'todo' as const },
+        { name: '进行中', role: 'doing' as const },
+        { name: '逾期任务', role: 'overdue' as const },
+        { name: '已完成', role: 'done' as const },
+      ].map((item, index) => ({
         id: uid('c'),
         projectId: id,
-        name,
+        name: item.name,
         order: ORDER_STEP * (index + 1),
-        isDone: index === 2,
+        isDone: item.role === 'done',
+        role: item.role,
       }))
       commit({
         ...ws,
@@ -321,10 +344,16 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         settings: { ...ws.settings, lastProjectId: nextActive },
       })
       const drawer = get().drawerTaskId
+      const removedColumnIds = new Set(
+        ws.columns.filter((c) => c.projectId === projectId).map((c) => c.id),
+      )
+      const newTaskColumnId = get().newTaskColumnId
       set({
         activeProjectId: nextActive,
         activeSmart: nextActive ? get().activeSmart : null,
         drawerTaskId: drawer && removedTaskIds.has(drawer) ? null : drawer,
+        newTaskColumnId:
+          newTaskColumnId && removedColumnIds.has(newTaskColumnId) ? null : newTaskColumnId,
       })
     },
 
@@ -335,7 +364,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         ...ws,
         columns: [
           ...ws.columns,
-          { id: uid('c'), projectId, name: '新列', order: nextOrder(siblings), isDone: false },
+          { id: uid('c'), projectId, name: '新列', order: nextOrder(siblings), isDone: false, role: 'custom' },
         ],
       })
     },
@@ -374,6 +403,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
           return patch ? { ...t, ...patch } : t
         }),
       })
+      if (get().newTaskColumnId === columnId) set({ newTaskColumnId: null })
     },
 
     setDoneColumn: (columnId) => {
@@ -381,12 +411,20 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const column = ws.columns.find((c) => c.id === columnId)
       if (!column) return
       const now = nowISO()
+      const previousDone = ws.columns.find(
+        (c) => c.projectId === column.projectId && c.isDone && c.id !== columnId,
+      )
+      const inheritedRole = column.role && column.role !== 'done' ? column.role : 'custom'
 
       commit({
         ...ws,
-        columns: ws.columns.map((c) =>
-          c.projectId === column.projectId ? { ...c, isDone: c.id === columnId } : c,
-        ),
+        columns: ws.columns.map((c) => {
+          if (c.id === columnId) return { ...c, isDone: true, role: 'done' }
+          if (previousDone && c.id === previousDone.id) {
+            return { ...c, isDone: false, role: inheritedRole }
+          }
+          return c
+        }),
         tasks: ws.tasks.map((t) =>
           t.columnId === columnId && !t.completedAt
             ? {
@@ -442,7 +480,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         repeat: column.isDone ? null : repeat,
         seriesId: !column.isDone && repeat ? id : null,
       }
-      commit({ ...ws, tasks: [...ws.tasks, task] })
+      commit(syncDueColumns({ ...ws, tasks: [...ws.tasks, task] }))
       return task.id
     },
 
@@ -477,7 +515,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         return t
       })
 
-      commit(materializeRecurring({ ...ws, tasks }))
+      commit(syncDueColumns(materializeRecurring({ ...ws, tasks })))
     },
 
     deleteTask: (taskId) => {
@@ -505,14 +543,16 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       } else {
         const target = firstColumn ?? null
         const order = target ? topOrder(ws.tasks.filter((t) => t.columnId === target.id)) : task.order
-        commit({
-          ...ws,
-          tasks: ws.tasks.map((t) =>
-            t.id === taskId
-              ? { ...t, completedAt: null, updatedAt: now, columnId: target?.id ?? t.columnId, order }
-              : t,
-          ),
-        })
+        commit(
+          syncDueColumns({
+            ...ws,
+            tasks: ws.tasks.map((t) =>
+              t.id === taskId
+                ? { ...t, completedAt: null, updatedAt: now, columnId: target?.id ?? t.columnId, order }
+                : t,
+            ),
+          }),
+        )
       }
     },
 
@@ -599,6 +639,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
     openDrawer: (taskId) => set({ drawerTaskId: taskId }),
     closeDrawer: () => set({ drawerTaskId: null }),
+    openNewTask: (columnId) => set({ newTaskColumnId: columnId }),
+    closeNewTask: () => set({ newTaskColumnId: null }),
     openSettings: () => set({ settingsOpen: true }),
     closeSettings: () => set({ settingsOpen: false }),
 
@@ -613,16 +655,19 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     },
 
     applyImport: (ws) => {
-      const lastProject = ws.projects.find((p) => p.id === ws.settings.lastProjectId) ?? ws.projects[0] ?? null
+      const next = syncDueColumns(ensureColumns(ws))
+      const lastProject =
+        next.projects.find((p) => p.id === next.settings.lastProjectId) ?? next.projects[0] ?? null
       set({
-        ws,
+        ws: next,
         activeProjectId: lastProject?.id ?? null,
         activeSmart: null,
         activeModule: null,
         drawerTaskId: null,
+        newTaskColumnId: null,
         hydrated: true,
       })
-      scheduleSave(ws)
+      scheduleSave(next)
     },
 
     clearAll: () => {

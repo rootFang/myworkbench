@@ -89,7 +89,18 @@ function normalize(raw: unknown): Workspace | null {
   return {
     version: 2,
     projects: data.projects,
-    columns: data.columns,
+    columns: data.columns.map((column) => ({
+      ...column,
+      isDone: Boolean(column.isDone),
+      role:
+        column.role === 'todo' ||
+        column.role === 'doing' ||
+        column.role === 'overdue' ||
+        column.role === 'done' ||
+        column.role === 'custom'
+          ? column.role
+          : undefined,
+    })),
     // 旧数据缺少新字段，这里一次性补齐，避免下游出现 undefined
     tasks: data.tasks.map((task) => ({
       ...task,

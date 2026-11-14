@@ -549,6 +549,19 @@ html[data-theme='dark'] .board-column.is-done-col {
   background: rgba(118, 118, 128, 0.12);
 }
 
+.board-column.is-overdue-col {
+  background: rgba(255, 59, 48, 0.05);
+}
+
+html[data-theme='dark'] .board-column.is-overdue-col {
+  background: rgba(255, 69, 58, 0.09);
+}
+
+.board-column.is-overdue-col .column-name,
+.board-column.is-overdue-col .column-count {
+  color: var(--danger);
+}
+
 .column-head {
   position: relative;
   display: flex;
@@ -1060,6 +1073,100 @@ html[data-theme='dark'] .task-card:hover {
   font-size: 13px;
 }
 
+/* 收件箱：逾期提示 */
+.inbox-alert {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 59, 48, 0.22);
+  border-radius: 12px;
+  background: var(--danger-soft);
+}
+
+.inbox-alert-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.inbox-alert-badge {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.inbox-alert-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.inbox-alert-head p {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.inbox-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  padding-left: 30px;
+}
+
+.inbox-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+
+.inbox-alert-item:hover {
+  background: var(--surface);
+}
+
+.inbox-alert-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-alert-meta {
+  flex: 0 0 auto;
+  color: var(--danger);
+  font-size: 11.5px;
+}
+
+.inbox-alert-more {
+  padding: 4px 8px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.inbox-empty-hint {
+  padding: 26px 0;
+  color: var(--text-faint);
+  font-size: 13px;
+  text-align: center;
+}
+
 /* ---------------- 日历 ---------------- */
 
 .calendar-view {
@@ -1456,6 +1563,9 @@ html[data-theme='dark'] .task-card:hover {
 }
 
 .drawer-title {
+  /* 抽屉正文是 flex 列：不锁住的话，内容超高时标题会被压成 0 高（看不见） */
+  flex: 0 0 auto;
+  min-height: calc(1.4em * 2);
   width: 100%;
   padding: 0;
   border: none;
@@ -1964,6 +2074,67 @@ html[data-theme='dark'] .task-card:hover {
   background: var(--surface);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* 新建任务：先命名 */
+.newtask-dialog {
+  position: fixed;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 460px;
+  max-width: calc(100vw - 40px);
+  padding: 20px 22px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.newtask-kicker {
+  margin-bottom: 9px;
+  color: var(--text-faint);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.newtask-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.newtask-input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.newtask-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.newtask-hint {
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.newtask-buttons {
+  display: flex;
+  gap: 8px;
 }
 
 .dialog-actions {

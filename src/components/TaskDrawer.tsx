@@ -154,6 +154,8 @@ function DrawerInner({ taskId }: { taskId: string }) {
             ref={titleRef}
             className={`drawer-title${done ? ' is-done' : ''}`}
             rows={2}
+            placeholder="任务名称"
+            aria-label="任务名称"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />

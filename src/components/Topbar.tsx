@@ -11,8 +11,7 @@ const THEME_TITLE = { system: '跟随系统', light: '亮色', dark: '暗色' } 
 export function Topbar({ project }: { project: Project }) {
   const ws = useStore((s) => s.ws)
   const setProjectView = useStore((s) => s.setProjectView)
-  const addTask = useStore((s) => s.addTask)
-  const openDrawer = useStore((s) => s.openDrawer)
+  const openNewTask = useStore((s) => s.openNewTask)
   const setTheme = useStore((s) => s.setTheme)
 
   const columns = sortedColumns(ws, project.id)
@@ -22,8 +21,7 @@ export function Topbar({ project }: { project: Project }) {
 
   const createTask = () => {
     if (!firstColumn) return
-    const id = addTask(firstColumn.id, '新任务')
-    if (id) openDrawer(id)
+    openNewTask(firstColumn.id)
   }
 
   const cycleTheme = () => {

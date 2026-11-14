@@ -12,12 +12,20 @@ export interface Project {
   view: ViewMode
 }
 
+/**
+ * 列的系统角色。待办 / 进行中 / 逾期 / 完成 由程序自动流转，
+ * 自定义列（custom）不参与自动移动。
+ */
+export type ColumnRole = 'todo' | 'doing' | 'overdue' | 'done' | 'custom'
+
 export interface Column {
   id: string
   projectId: string
   name: string
   order: number
   isDone: boolean
+  /** 旧数据没有该字段，载入时会自动补齐 */
+  role?: ColumnRole
 }
 
 export type RepeatFreq = 'daily' | 'weekly' | 'monthly'

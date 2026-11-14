@@ -139,6 +139,16 @@ interface Workspace {
   timesheet: Timesheet                // 打卡、日期类型覆盖、规则
 }
 
+interface Column {
+  id: string
+  projectId: string
+  name: string
+  order: number
+  isDone: boolean
+  role?: 'todo' | 'doing' | 'overdue' | 'done' | 'custom'
+  // 系统角色决定自动流转；老数据没有该字段，启动时补齐
+}
+
 interface Task {
   id: string
   projectId: string
@@ -180,6 +190,7 @@ interface Timesheet {
 | `order` 用整数步长 | 计算简单、可读；插入时重排目标列（见 §6.4） |
 | 完成状态落在 `columnId` + `completedAt` | 列表达流程状态，时间戳用于「已完成」视图排序 |
 | 周期规则只存在任务上 | 不单独建「重复系列」表，完成时把规则复制给下一条，模型最小 |
+| 列带 `role` 而不是靠列名 | 改名后自动流转仍然有效；自定义列保持 `custom`，不被程序搬动 |
 | 周报实时聚合 | 不落库，按 `completedAt` 现算，避免报表与任务数据不一致 |
 | 日期用本地字符串 | 避免 UTC 偏移导致「今天」错位 |
 | `version` 字段 | 为后续 schema 迁移留入口；当前靠 `normalize()` 补默认值 |
@@ -191,6 +202,7 @@ interface Timesheet {
 - 缺 `timesheet` → 补空结构
 - 缺 `dueTime` → 补 `null`
 - 缺 `repeat` / `seriesId` → 补 `null`，并校验 `freq` / `interval` / `weekdays`
+- 缺 `role` → 启动时由 `ensureColumns()` 按原列顺序认领 `todo` / `doing` / `done`，并补出「逾期任务」列
 - 缺 `settings` 字段 → 补默认值
 - 非法 theme / smartView → 回落默认
 
@@ -212,6 +224,7 @@ interface Timesheet {
 - 数据目录解析顺序：`WORKBENCH_DATA_DIR` → 便携目录 → `%APPDATA%` → `%LOCALAPPDATA%` → exe 同目录 → 临时目录
 - 每一级都用「真实写入探针」判断可写，避免 `create_dir_all` 成功但实际不可写
 - 损坏文件会重命名为 `data.corrupt-<时间戳>.json` 保留现场
+- 载入后依次执行：`ensureColumns()`（补齐系统列）→ `materializeRecurring()`（补周期任务）→ `syncDueColumns()`（按截止日期归位），三步都是幂等的纯函数，没有变化时返回原引用，不触发写盘
 
 ### 6.2 自动保存与原子写
 
@@ -318,6 +331,18 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - CSV 列：项目、任务、成果、状态列、优先级、标签、完成时间、截止日期
 - CSV 两段式：明细表 + 项目完成数汇总，便于 Excel 直接透视
 
+### 6.10 系统列与截止日期自动流转
+
+- `ensureColumns()`：每个项目保证有 `todo` / `doing` / `overdue` / `done` 四个系统角色；老数据按原列顺序认领角色，缺少的列插到「已完成」前，最后统一重排 `order`
+- `syncDueColumns(ws, today)`：纯函数，只处理未完成任务
+  - `dueDate < today` → 「逾期任务」
+  - `dueDate === today` 且当前在「待办」→ 「进行中」
+  - 日期改到未来或清空，且当前在「逾期任务」→ 回到「待办」
+  - 移动时追加到目标列末尾（`max(order) + 1024`）
+- 触发点：启动、跨天、窗口重新聚焦、新建/修改任务、取消完成。手动拖拽**不**触发自动流转，允许用户临时覆盖
+- 自动新增逾期时 `syncRecurrence()` 弹 toast；收件箱用 `overdueTasks()` 渲染顶部提示条，点任务名直接打开详情
+- 系统列可改名、不可删除（UI 隐藏「删除列」），避免自动流转失去落点；自定义列不参与流转
+
 ---
 
 ## 7. 前端状态与组件
@@ -327,7 +352,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 `store/workspace.ts` 同时承载数据与动作：
 
 - 数据：`ws`
-- UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`settingsOpen`、`confirm`、`toast`
+- UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`newTaskColumnId`、`settingsOpen`、`confirm`、`toast`
 - 动作：项目/列/任务 CRUD、拖拽移动、周期规则、标签、工时打卡、周报导出、导入导出、清空
 
 所有写动作走 `commit(next)`：先 `set`，再 `scheduleSave`，保证 UI 与磁盘一致。
@@ -340,6 +365,13 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 先写字段再移动列，保证状态与日期落在同一次保存里
 - 关闭（× / 取消 / Esc / 遮罩）在 dirty 时弹确认
 - 完成状态与「状态」列联动，避免两套事实源
+- 标题输入框是 flex 列中的第一个子项，CSS 必须 `flex: 0 0 auto` + `min-height`，否则内容超高时会被压成 0 高、看不见（已修复）
+
+### 7.2.1 新建任务：先命名再落库
+
+- 顶栏「+ 新建任务」和列头 `+` 只打开 `NewTaskDialog`，不再直接写入「新任务」占位
+- 名称非空才 `addTask`，成功后打开详情抽屉继续填字段
+- 好处：取消/误触不会留下脏数据，也避免用户以为「不能命名」
 
 ### 7.3 时间选择器
 
@@ -391,7 +423,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（7 个文件 / 68 项） | 排序、日期、智能视图、工时、周期规则、周报、store 动作 |
+| 纯逻辑 | vitest（8 个文件 / 77 项） | 排序、日期、智能视图、工时、周期规则、周报、系统列、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -405,7 +437,8 @@ npx tauri build                      # exe + NSIS 安装包
 - `worktime`：8 点截断、午休/晚饭扣除、周末豁免、缺口
 - `repeat`：星期、双周、跨月、补做跳过
 - `report`：周区间、按项目分组、CSV 转义与汇总
-- `store`：拖拽落位、完成归位、周期任务生成、删列迁移、草稿保存
+- `columns`：老数据补角色、幂等、当天/逾期/延期归位、无角色时不移动
+- `store`：拖拽落位、完成归位、周期任务生成、删列迁移、草稿保存、当天到期自动进「进行中」
 
 ---
 

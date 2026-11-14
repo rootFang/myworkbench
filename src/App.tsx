@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { BoardView } from './components/BoardView'
 import { CalendarView } from './components/CalendarView'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { NewTaskDialog } from './components/NewTaskDialog'
 import { ProjectListView, SmartListView } from './components/ListView'
 import { ReportView } from './components/ReportView'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -172,6 +173,7 @@ export default function App() {
       </main>
 
       <TaskDrawer />
+      <NewTaskDialog />
       {settingsOpen && <SettingsDialog />}
       <ConfirmDialog />
       <Toaster />

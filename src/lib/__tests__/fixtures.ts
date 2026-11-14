@@ -9,9 +9,9 @@ export function makeWorkspace(): Workspace {
   const today = todayISO()
 
   const columns = [
-    { id: 'c1', projectId, name: '待办', order: 1024, isDone: false },
-    { id: 'c2', projectId, name: '进行中', order: 2048, isDone: false },
-    { id: 'c3', projectId, name: '已完成', order: 3072, isDone: true },
+    { id: 'c1', projectId, name: '待办', order: 1024, isDone: false, role: 'todo' as const },
+    { id: 'c2', projectId, name: '进行中', order: 2048, isDone: false, role: 'doing' as const },
+    { id: 'c3', projectId, name: '已完成', order: 3072, isDone: true, role: 'done' as const },
   ]
 
   const base = {

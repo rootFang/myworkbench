@@ -27,14 +27,20 @@ export function createSeedWorkspace(): Workspace {
   const now = new Date().toISOString()
   const projectId = uid('p')
 
-  const columns: Column[] = ['待办', '进行中', '已完成'].map((name, index) => ({
+  const columns: Column[] = [
+    { name: '待办', role: 'todo' as const },
+    { name: '进行中', role: 'doing' as const },
+    { name: '逾期任务', role: 'overdue' as const },
+    { name: '已完成', role: 'done' as const },
+  ].map((item, index) => ({
     id: uid('c'),
     projectId,
-    name,
+    name: item.name,
     order: ORDER_STEP * (index + 1),
-    isDone: index === 2,
+    isDone: item.role === 'done',
+    role: item.role,
   }))
-  const [todoCol, doingCol, doneCol] = columns
+  const [todoCol, doingCol, overdueCol, doneCol] = columns
 
   const project: Project = {
     id: projectId,
@@ -78,7 +84,7 @@ export function createSeedWorkspace(): Workspace {
     {
       ...base,
       id: uid('t'),
-      columnId: todoCol.id,
+      columnId: overdueCol.id,
       title: '报销上月差旅',
       order: ORDER_STEP * 2,
       priority: 3,
