@@ -239,6 +239,46 @@ pub fn export_text_file(
     }
 }
 
+fn write_bytes(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, data)
+}
+
+/// 导出 xlsx 等二进制文件，写不进去时自动改存到数据目录的 exports\。
+#[tauri::command]
+pub fn export_binary_file(
+    app: AppHandle,
+    path: String,
+    data: Vec<u8>,
+) -> Result<TextExportResult, String> {
+    let target = PathBuf::from(&path);
+    match write_bytes(&target, &data) {
+        Ok(()) => Ok(TextExportResult {
+            path: target.display().to_string(),
+            fallback: false,
+        }),
+        Err(error) => {
+            let dir = data_dir(&app)?.join("exports");
+            fs::create_dir_all(&dir).map_err(|e| format!("创建备用导出目录失败: {e}"))?;
+            let name = target
+                .file_name()
+                .and_then(|value| value.to_str())
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("workbench-export.xlsx");
+            let fallback = dir.join(name);
+            write_bytes(&fallback, &data).map_err(|e| {
+                format!("原位置无写入权限（{error}），备用位置也写入失败：{e}")
+            })?;
+            Ok(TextExportResult {
+                path: fallback.display().to_string(),
+                fallback: true,
+            })
+        }
+    }
+}
+
 #[tauri::command]
 pub fn import_workspace(app: AppHandle, path: String) -> Result<String, String> {
     let text = fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {e}"))?;

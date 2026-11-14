@@ -4,7 +4,9 @@ import { useEffect } from 'react'
 import { BoardView } from './components/BoardView'
 import { CalendarView } from './components/CalendarView'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { IssuesView } from './components/IssuesView'
 import { ProjectListView, SmartListView } from './components/ListView'
+import { MilestoneView } from './components/MilestoneView'
 import { ReportView } from './components/ReportView'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
@@ -38,6 +40,8 @@ function ProjectArea({ project }: { project: Project }) {
       {project.view === 'board' && <BoardView projectId={project.id} />}
       {project.view === 'list' && <ProjectListView projectId={project.id} />}
       {project.view === 'calendar' && <CalendarView projectId={project.id} />}
+      {project.view === 'milestones' && <MilestoneView key={project.id} projectId={project.id} />}
+      {project.view === 'issues' && <IssuesView key={project.id} projectId={project.id} />}
     </div>
   )
 }

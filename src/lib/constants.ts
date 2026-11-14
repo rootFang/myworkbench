@@ -32,6 +32,8 @@ export const VIEW_LABEL: Record<ViewMode, string> = {
   board: '看板',
   list: '列表',
   calendar: '日历',
+  milestones: '节点',
+  issues: '问题',
 }
 
 export const PROJECT_COLORS = [

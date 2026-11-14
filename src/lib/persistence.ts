@@ -1,5 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { RepeatRule, Timesheet, Workspace } from '../types'
+import type {
+  Issue,
+  IssuePriority,
+  IssueStatus,
+  IssueUpdate,
+  Milestone,
+  MilestoneUpdate,
+  RepeatRule,
+  Timesheet,
+  Workspace,
+} from '../types'
 import { clampInterval, normalizeWeekdays } from './repeat'
 import { emptyTimesheet } from './worktime'
 
@@ -79,6 +89,144 @@ function normalizeRepeat(raw: unknown): RepeatRule | null {
   }
 }
 
+const nowISO = () => new Date().toISOString()
+
+function asRecord(raw: unknown): Record<string, unknown> | null {
+  return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null
+}
+
+function asText(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+function asDate(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim() ? value : fallback
+}
+
+function asProgress(value: unknown): number {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 0
+  return Math.max(0, Math.min(100, Math.round(n)))
+}
+
+function normalizeMilestoneUpdates(raw: unknown): MilestoneUpdate[] {
+  if (!Array.isArray(raw)) return []
+  const list: MilestoneUpdate[] = []
+  for (const item of raw) {
+    const data = asRecord(item)
+    if (!data) continue
+    const at = asDate(data.at, nowISO())
+    list.push({
+      id: asText(data.id, `mu-${at}`),
+      at,
+      progress: asProgress(data.progress),
+      content: asText(data.content),
+    })
+  }
+  return list.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+function normalizeMilestones(raw: unknown): Milestone[] {
+  if (!Array.isArray(raw)) return []
+  const list: Milestone[] = []
+  raw.forEach((item, index) => {
+    const data = asRecord(item)
+    if (!data) return
+    const id = asText(data.id)
+    const projectId = asText(data.projectId)
+    if (!id || !projectId) return
+    const updates = normalizeMilestoneUpdates(data.updates)
+    const created = asDate(data.createdAt, nowISO())
+    const progress = asProgress(data.progress)
+    const lastUpdate = updates.length ? updates[updates.length - 1] : null
+    const completedAt =
+      progress >= 100
+        ? typeof data.completedAt === 'string' && data.completedAt
+          ? data.completedAt
+          : (lastUpdate?.at ?? created)
+        : null
+    list.push({
+      id,
+      projectId,
+      title: asText(data.title, '未命名节点'),
+      deliverable: asText(data.deliverable),
+      dueDate: asDate(data.dueDate, created.slice(0, 10)),
+      progress,
+      order: Number.isFinite(Number(data.order)) ? Number(data.order) : (index + 1) * 1024,
+      completedAt,
+      createdAt: created,
+      updatedAt: asDate(data.updatedAt, lastUpdate?.at ?? created),
+      updates,
+    })
+  })
+  return list
+}
+
+function normalizeIssueUpdates(raw: unknown): IssueUpdate[] {
+  if (!Array.isArray(raw)) return []
+  const list: IssueUpdate[] = []
+  for (const item of raw) {
+    const data = asRecord(item)
+    if (!data) continue
+    const status: IssueStatus =
+      data.status === 'open' || data.status === 'doing' || data.status === 'closed'
+        ? data.status
+        : 'doing'
+    const at = asDate(data.at, nowISO())
+    list.push({
+      id: asText(data.id, `iu-${at}`),
+      at,
+      note: asText(data.note),
+      status,
+    })
+  }
+  return list.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+function normalizeIssues(raw: unknown): Issue[] {
+  if (!Array.isArray(raw)) return []
+  const list: Issue[] = []
+  for (const item of raw) {
+    const data = asRecord(item)
+    if (!data) continue
+    const id = asText(data.id)
+    const projectId = asText(data.projectId)
+    if (!id || !projectId) continue
+    const created = asDate(data.createdAt, nowISO())
+    const status: IssueStatus =
+      data.status === 'open' || data.status === 'doing' || data.status === 'closed'
+        ? data.status
+        : 'open'
+    const priority: IssuePriority =
+      data.priority === 'high' || data.priority === 'mid' || data.priority === 'low'
+        ? data.priority
+        : 'mid'
+    const updates = normalizeIssueUpdates(data.updates)
+    const closedAt =
+      status === 'closed'
+        ? typeof data.closedAt === 'string' && data.closedAt
+          ? data.closedAt
+          : (updates.filter((u) => u.status === 'closed').at(-1)?.at ?? created)
+        : null
+    list.push({
+      id,
+      projectId,
+      description: asText(data.description, '未命名问题'),
+      reporter: asText(data.reporter),
+      owner: asText(data.owner),
+      priority,
+      status,
+      dueDate: asDate(data.dueDate, created.slice(0, 10)),
+      createdAt: created,
+      updatedAt: asDate(data.updatedAt, updates.at(-1)?.at ?? created),
+      closedAt,
+      resolution: asText(data.resolution),
+      updates,
+    })
+  }
+  return list
+}
+
 function normalize(raw: unknown): Workspace | null {
   if (!raw || typeof raw !== 'object') return null
   const data = raw as Partial<Workspace>
@@ -86,9 +234,19 @@ function normalize(raw: unknown): Workspace | null {
     return null
   }
   const settings = data.settings ?? ({} as Workspace['settings'])
+  const projectIds = new Set(data.projects.map((project) => project.id))
   return {
-    version: 2,
-    projects: data.projects,
+    version: 3,
+    projects: data.projects.map((project) => ({
+      ...project,
+      view:
+        project.view === 'list' ||
+        project.view === 'calendar' ||
+        project.view === 'milestones' ||
+        project.view === 'issues'
+          ? project.view
+          : 'board',
+    })),
     columns: data.columns.map((column) => ({
       ...column,
       isDone: Boolean(column.isDone),
@@ -110,6 +268,8 @@ function normalize(raw: unknown): Workspace | null {
       seriesId: task.seriesId ?? null,
     })),
     tags: Array.isArray(data.tags) ? data.tags : [],
+    milestones: normalizeMilestones(data.milestones).filter((m) => projectIds.has(m.projectId)),
+    issues: normalizeIssues(data.issues).filter((issue) => projectIds.has(issue.projectId)),
     timesheet: normalizeTimesheet(data.timesheet),
     settings: {
       theme: settings.theme === 'light' || settings.theme === 'dark' ? settings.theme : 'system',
@@ -180,6 +340,11 @@ export interface TextExportResult {
 /** 导出报表等纯文本文件（CSV 自带 BOM）。 */
 export async function exportTextTo(path: string, contents: string): Promise<TextExportResult> {
   return invoke<TextExportResult>('export_text_file', { path, contents })
+}
+
+/** 导出 xlsx 等二进制文件。 */
+export async function exportBytesTo(path: string, bytes: Uint8Array): Promise<TextExportResult> {
+  return invoke<TextExportResult>('export_binary_file', { path, data: Array.from(bytes) })
 }
 
 export async function importWorkspaceFrom(path: string): Promise<Workspace> {

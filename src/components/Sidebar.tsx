@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PROJECT_COLORS, SMART_ICON, SMART_LABEL } from '../lib/constants'
-import { projectOpenCount, projectTotalCount, smartCount } from '../lib/selectors'
+import { projectOpenCount, projectRiskCount, projectTotalCount, smartCount } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { SmartView } from '../types'
 
@@ -108,6 +108,7 @@ export function Sidebar() {
 
           {projects.map((project) => {
             const active = !activeSmart && !activeModule && activeProjectId === project.id
+            const risk = projectRiskCount(ws, project.id)
             return (
               <div
                 key={project.id}
@@ -135,6 +136,9 @@ export function Sidebar() {
                   />
                 ) : (
                   <span className="side-label">{project.name}</span>
+                )}
+                {!collapsed && risk > 0 && (
+                  <span className="risk-dot" title={`${risk} 项需要关注`} aria-label="有延期项" />
                 )}
                 {!collapsed && <span className="side-count">{projectOpenCount(ws, project.id)}</span>}
                 {!collapsed && (

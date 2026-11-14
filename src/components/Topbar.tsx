@@ -3,7 +3,7 @@ import { projectOpenCount, sortedColumns } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Project, ViewMode } from '../types'
 
-const VIEWS: ViewMode[] = ['board', 'list', 'calendar']
+const VIEWS: ViewMode[] = ['board', 'list', 'calendar', 'milestones', 'issues']
 
 const THEME_ICON = { system: '◐', light: '☀', dark: '☾' } as const
 const THEME_TITLE = { system: '跟随系统', light: '亮色', dark: '暗色' } as const
@@ -12,6 +12,8 @@ export function Topbar({ project }: { project: Project }) {
   const ws = useStore((s) => s.ws)
   const setProjectView = useStore((s) => s.setProjectView)
   const openComposer = useStore((s) => s.openComposer)
+  const openMilestoneComposer = useStore((s) => s.openMilestoneComposer)
+  const openIssueComposer = useStore((s) => s.openIssueComposer)
   const setTheme = useStore((s) => s.setTheme)
 
   const columns = sortedColumns(ws, project.id)
@@ -19,12 +21,27 @@ export function Topbar({ project }: { project: Project }) {
   const openCount = projectOpenCount(ws, project.id)
   const theme = ws.settings.theme
 
-  const createTask = () => {
+  const create = () => {
+    if (project.view === 'milestones') {
+      openMilestoneComposer(project.id)
+      return
+    }
+    if (project.view === 'issues') {
+      openIssueComposer(project.id)
+      return
+    }
     if (!firstColumn) return
     // 新建表单在列里，列表/日历视图先切回看板
     if (project.view !== 'board') setProjectView(project.id, 'board')
     openComposer(firstColumn.id)
   }
+
+  const createLabel =
+    project.view === 'milestones'
+      ? '+ 新建节点'
+      : project.view === 'issues'
+        ? '+ 记录问题'
+        : '+ 新建任务'
 
   const cycleTheme = () => {
     setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')
@@ -54,8 +71,13 @@ export function Topbar({ project }: { project: Project }) {
       </div>
 
       <div className="topbar-actions">
-        <button type="button" className="btn primary" onClick={createTask} disabled={!firstColumn}>
-          + 新建任务
+        <button
+          type="button"
+          className="btn primary"
+          onClick={create}
+          disabled={project.view !== 'milestones' && project.view !== 'issues' && !firstColumn}
+        >
+          {createLabel}
         </button>
         <button
           type="button"

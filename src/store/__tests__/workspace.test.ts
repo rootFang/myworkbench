@@ -190,4 +190,70 @@ describe('workspace store', () => {
     const id = state().addTask('c1', '今天要做', todayISO()) as string
     expect(task(id)?.columnId).toBe('c2')
   })
+
+  it('新增节点并记录进展，100% 自动完成，降进度可重新打开', () => {
+    const id = state().addMilestone('p1', {
+      title: '  接口联调 ',
+      deliverable: '3 个接口',
+      dueDate: '2026-11-20',
+    }) as string
+    const created = state().ws.milestones.find((m) => m.id === id)
+    expect(created?.title).toBe('接口联调')
+    expect(created?.progress).toBe(0)
+
+    state().logMilestoneProgress(id, '开始联调', 40)
+    expect(state().ws.milestones.find((m) => m.id === id)?.progress).toBe(40)
+
+    state().logMilestoneProgress(id, '联调完成', 100)
+    let milestone = state().ws.milestones.find((m) => m.id === id)
+    expect(milestone?.completedAt).not.toBeNull()
+    expect(milestone?.updates).toHaveLength(2)
+
+    state().logMilestoneProgress(id, '发现遗留问题，重新打开', 50)
+    milestone = state().ws.milestones.find((m) => m.id === id)
+    expect(milestone?.completedAt).toBeNull()
+    expect(milestone?.progress).toBe(50)
+  })
+
+  it('记录问题与闭环，闭环时写入处理结果和时间', () => {
+    const id = state().addIssue('p1', {
+      description: '导出乱码',
+      reporter: '张敏',
+      owner: '刘庆国',
+      priority: 'high',
+      dueDate: todayISO(),
+      note: '已复现',
+    }) as string
+    let issue = state().ws.issues.find((item) => item.id === id)
+    expect(issue?.status).toBe('open')
+    expect(issue?.updates).toHaveLength(1)
+
+    expect(state().logIssueProgress(id, { note: '已修复并验证', status: 'closed' })).toBe(true)
+    issue = state().ws.issues.find((item) => item.id === id)
+    expect(issue?.status).toBe('closed')
+    expect(issue?.resolution).toBe('已修复并验证')
+    expect(issue?.closedAt).not.toBeNull()
+    expect(issue?.updates).toHaveLength(2)
+
+    state().logIssueProgress(id, { note: '又出现问题，重新打开', status: 'doing' })
+    issue = state().ws.issues.find((item) => item.id === id)
+    expect(issue?.status).toBe('doing')
+    expect(issue?.closedAt).toBeNull()
+  })
+
+  it('删除项目会级联删除节点和遗留问题', () => {
+    state().addMilestone('p1', { title: '节点', deliverable: '', dueDate: '2026-11-20' })
+    state().addIssue('p1', {
+      description: '问题',
+      reporter: '张敏',
+      owner: '刘庆国',
+      priority: 'mid',
+      dueDate: '2026-11-20',
+    })
+    expect(state().ws.milestones).toHaveLength(1)
+    expect(state().ws.issues).toHaveLength(1)
+    state().deleteProject('p1')
+    expect(state().ws.milestones).toHaveLength(0)
+    expect(state().ws.issues).toHaveLength(0)
+  })
 })

@@ -79,11 +79,13 @@ export function makeWorkspace(): Workspace {
   ]
 
   return {
-    version: 2,
+    version: 3,
     projects: [{ id: projectId, name: '测试项目', color: '#4C6FFF', order: 1024, view: 'board' }],
     columns,
     tasks,
     tags: [],
+    milestones: [],
+    issues: [],
     settings: { theme: 'system', lastProjectId: projectId, lastSmartView: null, sidebarCollapsed: false },
     timesheet: emptyTimesheet(),
   }

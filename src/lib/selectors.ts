@@ -1,5 +1,7 @@
 import type { Column, Project, SmartView, Task, Workspace } from '../types'
 import { addDaysISO, todayISO } from './dates'
+import { issueAchievement } from './issues'
+import { milestoneStatus } from './milestones'
 import { sortByOrder } from './order'
 
 export function sortedProjects(ws: Workspace): Project[] {
@@ -107,4 +109,19 @@ export function projectTotalCount(ws: Workspace, projectId: string): number {
 /** 未排期（无截止日期且未完成）的任务数，用于日历视图提示。 */
 export function unscheduledCount(ws: Workspace, projectId: string): number {
   return ws.tasks.filter((t) => t.projectId === projectId && !t.completedAt && !t.dueDate).length
+}
+
+/** 侧栏红点：延期节点 + 逾期未闭环问题。 */
+export function projectRiskCount(ws: Workspace, projectId: string): number {
+  const today = todayISO()
+  const lateMilestones = ws.milestones.filter(
+    (m) => m.projectId === projectId && milestoneStatus(m, today).tone === 'late',
+  ).length
+  const overdueIssues = ws.issues.filter(
+    (issue) =>
+      issue.projectId === projectId &&
+      issue.status !== 'closed' &&
+      issueAchievement(issue, today) === 'late',
+  ).length
+  return lateMilestones + overdueIssues
 }

@@ -1,4 +1,4 @@
-# Workbench 技术方案
+﻿# Workbench 技术方案
 
 > 版本 0.2.0 · 2026-11-09 · 面向 Windows 的本地待办 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
@@ -99,6 +99,9 @@ src/                        前端
 │  ├─ repeat.ts             周期规则、下一次日期
 │  ├─ recurrence.ts         到期补生成、日历周期预告
 │  ├─ report.ts             周报聚合与 CSV
+│  ├─ milestones.ts         节点状态、进度快照、周报切片
+│  ├─ issues.ts             问题达成状况、筛选、分组统计
+│  ├─ xlsx.ts               极简 xlsx 生成（ZIP + OOXML）
 │  ├─ worktime.ts           工时计算（纯函数）
 │  ├─ seed.ts               空库与示例数据
 │  └─ constants.ts          颜色、文案常量
@@ -108,12 +111,14 @@ src/                        前端
 │  ├─ CalendarView.tsx      月历
 │  ├─ TaskDrawer.tsx        任务详情（草稿 + 保存）
 │  ├─ TimesheetView.tsx     工时月视图 + 打卡弹窗
+│  ├─ MilestoneView.tsx     关键节点列表、进展记录
+│  ├─ IssuesView.tsx        遗留问题台账、筛选、闭环饼图
 │  ├─ ReportView.tsx        周报 + CSV 导出
 │  ├─ TimePicker.tsx        24 小时时间选择器
 │  ├─ fields.tsx            优先级 / 日期 / 标签
 │  ├─ Sidebar/Topbar/...    外壳组件
 │  └─ dnd/useTaskDnd.ts     拖拽编排
-└─ styles/                  设计变量与组件样式
+└─ styles/                  设计变量、组件样式、features.css
 
 src-tauri/src/              Rust
 ├─ lib.rs                   窗口创建、插件、关窗流程
@@ -130,11 +135,13 @@ src-tauri/src/              Rust
 
 ```ts
 interface Workspace {
-  version: number                     // 当前为 2
+  version: number                     // 当前为 3
   projects: Project[]
   columns: Column[]                   // 每列 isDone 标记完成列
   tasks: Task[]
   tags: Tag[]
+  milestones: Milestone[]             // 项目关键节点
+  issues: Issue[]                     // 遗留问题
   settings: Settings                  // 主题、上次项目/视图、侧栏折叠
   timesheet: Timesheet                // 打卡、日期类型覆盖、规则
 }
@@ -179,6 +186,50 @@ interface Timesheet {
   overrides: Record<string, 'workday' | 'rest'>  // 法定节假日 / 调休
   rules: WorkRules                    // 起算时间、午休、晚饭、豁免星期、日工时
 }
+
+interface Milestone {
+  id: string
+  projectId: string
+  title: string
+  deliverable: string                 // 交付物 / 验收标准
+  dueDate: string                     // 计划完成日 YYYY-MM-DD
+  progress: number                    // 0–100，手动维护
+  order: number
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+  updates: MilestoneUpdate[]          // 每次记录进展的快照
+}
+
+interface MilestoneUpdate {
+  id: string
+  at: string                          // ISO 时间
+  progress: number                    // 更新后的进度
+  content: string                     // 本次交付内容
+}
+
+interface Issue {
+  id: string
+  projectId: string
+  description: string
+  reporter: string                    // 提出人，自由文本
+  owner: string                       // 责任人，自由文本
+  priority: 'high' | 'mid' | 'low'
+  status: 'open' | 'doing' | 'closed' // 未开始 / 处理中 / 已闭环
+  dueDate: string                     // 计划完成日
+  createdAt: string                   // 提出时间
+  updatedAt: string
+  closedAt: string | null
+  resolution: string                  // 闭环处理结果
+  updates: IssueUpdate[]              // 每天的进展
+}
+
+interface IssueUpdate {
+  id: string
+  at: string
+  note: string
+  status: Issue['status']
+}
 ```
 
 ### 5.2 设计取舍
@@ -191,7 +242,10 @@ interface Timesheet {
 | 完成状态落在 `columnId` + `completedAt` | 列表达流程状态，时间戳用于「已完成」视图排序 |
 | 周期规则只存在任务上 | 不单独建「重复系列」表，完成时把规则复制给下一条，模型最小 |
 | 列带 `role` 而不是靠列名 | 改名后自动流转仍然有效；自定义列保持 `custom`，不被程序搬动 |
-| 周报实时聚合 | 不落库，按 `completedAt` 现算，避免报表与任务数据不一致 |
+| 节点状态不落库 | 进度、计划日、完成时间已经足够推导「延期/临期/完成」，避免状态与事实不一致 |
+| 问题达成状况不落库 | 未闭环看今天、已闭环看闭环日，跨天自动刷新；用户不能手改，避免口径漂移 |
+| 问题进展存快照 | 每周的进展、闭环率和逾期都能按历史时点回看，不依赖当前值 |
+| 周报实时聚合 | 不落库，按 `completedAt` / `updates` / `closedAt` 现算，避免报表与事实数据不一致 |
 | 日期用本地字符串 | 避免 UTC 偏移导致「今天」错位 |
 | `version` 字段 | 为后续 schema 迁移留入口；当前靠 `normalize()` 补默认值 |
 
@@ -204,7 +258,9 @@ interface Timesheet {
 - 缺 `repeat` / `seriesId` → 补 `null`，并校验 `freq` / `interval` / `weekdays`
 - 缺 `role` → 启动时由 `ensureColumns()` 按原列顺序认领 `todo` / `doing` / `done`，并补出「逾期任务」列
 - 缺 `settings` 字段 → 补默认值
-- 非法 theme / smartView → 回落默认
+- 缺 `milestones` / `issues` → 补空数组；节点和问题里的 `updates` 缺字段逐条补默认值
+- 节点 / 问题引用了已不存在的项目 → 读取时丢弃
+- 非法 theme / smartView / project.view → 回落默认
 
 ---
 
@@ -326,12 +382,15 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 ### 6.9 周报
 
 - 时间范围：周一 00:00 至周日 24:00（本地时区），按 `completedAt` 落日期
-- 聚合：按 `projectId` 分组，项目顺序沿用侧栏 `order`；组内按完成时间升序
-- 指标：总数、涉及项目数、日均（总数 / 7）
+- **参考日** `reference = min(today, week.end)`：看历史周时用周日，避免拿现在的进度去套过去；看本周/未来周用今天
+- 聚合：按 `projectId` 分组，项目顺序沿用侧栏 `order`；组内任务按完成时间升序，节点按计划日升序
+- 节点入选条件：参考日前已创建，且满足任一：本周有进度更新 / 计划完成日在本周 / 截至参考日已延期 / 本周完成
+- 节点进度：取参考日及之前最后一条 `MilestoneUpdate`；本周变化 = 参考日进度 − 上周日进度
+- 问题统计：只算参考日前创建的问题；`closed` 只算参考日前已闭环的；`createdInWeek` / `closedInWeek` 落在周区间；`overdueOpen` 为未闭环且计划日 < 参考日
+- 指标：完成任务、涉及项目、延期节点、本周闭环问题；延期节点另外汇总成跨项目「需关注」
 - 导出：`lib/report.ts` 生成带 BOM 的 UTF-8 CSV（CRLF），Rust 侧 `export_text_file` 直接写文本，不做 JSON 校验
 - 默认「导出 CSV」写入 `<数据目录>/exports/`，不经过系统对话框，避开文件夹权限；「另存为…」失败时自动回退到该目录
-- CSV 列：项目、任务、成果、状态列、优先级、标签、完成时间、截止日期
-- CSV 两段式：明细表 + 项目完成数汇总，便于 Excel 直接透视
+- CSV 五块：概要 + 任务明细 + 关键节点 + 遗留问题 + 项目完成数汇总
 
 ### 6.10 系统列与截止日期自动流转
 
@@ -345,6 +404,43 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 自动新增逾期时 `syncRecurrence()` 弹 toast；收件箱用 `overdueTasks()` 渲染顶部提示条，点任务名直接打开详情
 - 系统列可改名、不可删除（UI 隐藏「删除列」），避免自动流转失去落点；自定义列不参与流转
 
+### 6.11 关键节点
+
+- 存储：`Milestone` 挂在项目下，`updates[]` 存每次进展快照；`progress` 是当前值，`completedAt` 在进度到 100% 时写入
+- 状态推导（`lib/milestones.ts`）：
+  - `progress >= 100` → `done`，完成日 > 计划日时标记 `lateCompleted`
+  - 今天 > 计划日 → `late`，天数 = 差值
+  - 距计划日 ≤ 7 天 → `soon`
+  - 进度 0 → `idle`，否则 `doing`
+- 写动作：`addMilestone` / `updateMilestone` / `logMilestoneProgress` / `deleteMilestone`
+  - `logMilestoneProgress` 追加 `{at, progress, content}`，同时更新当前进度和完成时间
+  - 进度降到 100% 以下会清空 `completedAt`，即「重新打开」
+- 周报回看：`progressAsOf(m, date)` 取 date 及之前最后一条快照；`milestoneStatusAt(m, date)` 用同一时点推导状态
+- 编辑计划与进度记录都走行内表单，点保存才写 store，不弹模态框
+
+### 6.12 遗留问题
+
+- 存储：`Issue` 挂在项目下，`updates[]` 存每天的进展和当时状态；`closedAt` / `resolution` 只在闭环时写入
+- 达成状况（`lib/issues.ts`）：
+  - 已闭环：`closedAt` 的本地日期 > `dueDate` → 逾期，否则正常
+  - 未闭环：今天 > `dueDate` → 逾期，否则正常
+- 统计：`issueStats()` 计算总数、已闭环、未闭环、逾期未闭环、闭环率（closed / total）、平均闭环天数（闭环日 − 提出日）
+- 分组：`groupIssues(list, dimension)` 支持责任人 / 提出人 / 优先级 / 闭环 / 达成五个维度；责任人、提出人只列出现过的名字，其余固定列出全部选项
+- 筛选：责任人、提出人、优先级、闭环、达成、关键词搜索，全部条件 AND 组合；筛选后表格、饼图、统计同步重算
+- 排序：逾期未闭环 → 未闭环 → 已闭环，再按计划日、优先级
+- 饼图：纯 SVG，三段弧 = 已闭环 / 处理中 / 未开始，中心显示闭环率；不引入图表库
+- 侧栏红点：`projectRiskCount()` = 延期节点数 + 逾期未闭环问题数
+
+### 6.13 Excel 导出
+
+- `lib/xlsx.ts` 手写 OOXML + 不压缩 ZIP（store），不引入 SheetJS 等第三方依赖，避免离线装包问题
+  - ZIP：本地文件头 + 中央目录 + EOCD，CRC32 自算；UTF-8 文件名标志
+  - 工作表：inline string、表头样式（蓝底白字）、列宽、冻结首行、自动筛选
+  - 样式只保留本应用需要的三种 cellXfs
+- 导出内容：Sheet 1「遗留问题」为当前筛选行；Sheet 2「统计」为总览 + 五个维度分组
+- Rust 新增 `export_binary_file(path, Vec<u8>)`，与 `export_text_file` 相同的「原位置不可写 → 自动改存 exports」回退
+- 文件名：`workbench-issues-<项目名>-<YYYY-MM-DD>.xlsx`
+
 ---
 
 ## 7. 前端状态与组件
@@ -354,8 +450,8 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 `store/workspace.ts` 同时承载数据与动作：
 
 - 数据：`ws`
-- UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`newTaskColumnId`、`settingsOpen`、`confirm`、`toast`
-- 动作：项目/列/任务 CRUD、拖拽移动、周期规则、标签、工时打卡、周报导出、导入导出、清空
+- UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`composerColumnId`、`milestoneComposerProjectId`、`issueComposerProjectId`、`settingsOpen`、`confirm`、`toast`
+- 动作：项目/列/任务/节点/问题 CRUD、拖拽移动、周期规则、标签、工时打卡、周报导出、Excel 导出、导入导出、清空
 
 所有写动作走 `commit(next)`：先 `set`，再 `scheduleSave`，保证 UI 与磁盘一致。
 
@@ -426,7 +522,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（8 个文件 / 77 项） | 排序、日期、智能视图、工时、周期规则、周报、系统列、store 动作 |
+| 纯逻辑 | vitest（11 个文件 / 100 项） | 排序、日期、智能视图、工时、周期规则、周报、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |

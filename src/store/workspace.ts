@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { PROJECT_COLORS, TAG_COLORS } from '../lib/constants'
 import { ensureColumns, syncDueColumns } from '../lib/columns'
-import { todayISO } from '../lib/dates'
+import { todayISO, toISODate } from '../lib/dates'
 import { uid } from '../lib/id'
 import { ORDER_STEP, nextOrder, sortByOrder, topOrder } from '../lib/order'
 import { loadFromDisk, scheduleSave, setSaveErrorHandler } from '../lib/persistence'
@@ -14,6 +14,10 @@ import {
 import { createSeedWorkspace, emptyWorkspace } from '../lib/seed'
 import type {
   DayKind,
+  Issue,
+  IssuePriority,
+  IssueStatus,
+  Milestone,
   Project,
   RepeatRule,
   SmartView,
@@ -43,6 +47,40 @@ export interface ConfirmState {
 const nowISO = () => new Date().toISOString()
 let hydrationPromise: Promise<void> | null = null
 
+export interface MilestoneInput {
+  title: string
+  deliverable: string
+  dueDate: string
+  progress?: number
+}
+
+export interface IssueInput {
+  description: string
+  reporter: string
+  owner: string
+  priority: IssuePriority
+  dueDate: string
+  /** 初始进展，选填 */
+  note?: string
+  status?: IssueStatus
+}
+
+export interface IssueProgressInput {
+  note: string
+  status: IssueStatus
+  dueDate?: string
+  /** 闭环日期 YYYY-MM-DD；不传用今天 */
+  closedDate?: string
+}
+
+const clampProgress = (value: number): number =>
+  Math.max(0, Math.min(100, Math.round(Number.isFinite(value) ? value : 0)))
+
+/** 把 YYYY-MM-DD 变成当天中午的 ISO，避免时区把日期推到前一天。 */
+function localISOFromDate(dateISO: string): string {
+  return new Date(`${dateISO}T12:00:00`).toISOString()
+}
+
 /** 补齐周期规则：无星期时沿用基准日期的星期，避免规则无法计算。 */
 function normalizeRepeatRule(rule: RepeatRule, anchorISO: string): RepeatRule {
   const interval = clampInterval(rule.interval, rule.freq)
@@ -62,6 +100,10 @@ interface WorkspaceStore {
   drawerTaskId: string | null
   /** 正在哪一列的列内新建表单里添加任务 */
   composerColumnId: string | null
+  /** 正在哪个项目里新建关键节点 */
+  milestoneComposerProjectId: string | null
+  /** 正在哪个项目里记录遗留问题 */
+  issueComposerProjectId: string | null
   settingsOpen: boolean
   confirm: ConfirmState | null
   toast: ToastState | null
@@ -96,6 +138,22 @@ interface WorkspaceStore {
   setDoneColumn: (columnId: string) => void
   moveColumn: (columnId: string, targetIndex: number) => void
 
+  addMilestone: (projectId: string, input: MilestoneInput) => string | null
+  updateMilestone: (
+    milestoneId: string,
+    patch: Partial<Pick<Milestone, 'title' | 'deliverable' | 'dueDate'>>,
+  ) => void
+  logMilestoneProgress: (milestoneId: string, content: string, progress: number) => void
+  deleteMilestone: (milestoneId: string) => void
+
+  addIssue: (projectId: string, input: IssueInput) => string | null
+  updateIssue: (
+    issueId: string,
+    patch: Partial<Pick<Issue, 'description' | 'reporter' | 'owner' | 'priority' | 'dueDate'>>,
+  ) => void
+  logIssueProgress: (issueId: string, input: IssueProgressInput) => boolean
+  deleteIssue: (issueId: string) => void
+
   addTask: (
     columnId: string,
     title: string,
@@ -116,6 +174,10 @@ interface WorkspaceStore {
   closeDrawer: () => void
   openComposer: (columnId: string) => void
   closeComposer: () => void
+  openMilestoneComposer: (projectId: string) => void
+  closeMilestoneComposer: () => void
+  openIssueComposer: (projectId: string) => void
+  closeIssueComposer: () => void
   openSettings: () => void
   closeSettings: () => void
   setTheme: (theme: Theme) => void
@@ -139,6 +201,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     activeModule: null,
     drawerTaskId: null,
     composerColumnId: null,
+    milestoneComposerProjectId: null,
+    issueComposerProjectId: null,
     settingsOpen: false,
     confirm: null,
     toast: null,
@@ -198,7 +262,14 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     setActiveProject: (projectId) => {
       const ws = get().ws
       if (!ws.projects.some((p) => p.id === projectId)) return
-      set({ activeProjectId: projectId, activeSmart: null, activeModule: null })
+      set({
+        activeProjectId: projectId,
+        activeSmart: null,
+        activeModule: null,
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
+      })
       commit({
         ...ws,
         settings: { ...ws.settings, lastProjectId: projectId, lastSmartView: null },
@@ -206,13 +277,24 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     },
 
     setSmartView: (view) => {
-      set({ activeSmart: view, activeModule: null })
+      set({
+        activeSmart: view,
+        activeModule: null,
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
+      })
       const ws = get().ws
       commit({ ...ws, settings: { ...ws.settings, lastSmartView: view } })
     },
 
     setProjectView: (projectId, view) => {
       const ws = get().ws
+      set({
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
+      })
       commit({
         ...ws,
         projects: ws.projects.map((p) => (p.id === projectId ? { ...p, view } : p)),
@@ -220,9 +302,23 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       })
     },
 
-    openTimesheet: () => set({ activeModule: 'timesheet', activeSmart: null }),
+    openTimesheet: () =>
+      set({
+        activeModule: 'timesheet',
+        activeSmart: null,
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
+      }),
 
-    openReport: () => set({ activeModule: 'report', activeSmart: null }),
+    openReport: () =>
+      set({
+        activeModule: 'report',
+        activeSmart: null,
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
+      }),
 
     syncRecurrence: () => {
       const ws = get().ws
@@ -341,6 +437,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         projects: remaining,
         columns: ws.columns.filter((c) => c.projectId !== projectId),
         tasks: ws.tasks.filter((t) => t.projectId !== projectId),
+        milestones: ws.milestones.filter((m) => m.projectId !== projectId),
+        issues: ws.issues.filter((issue) => issue.projectId !== projectId),
         settings: { ...ws.settings, lastProjectId: nextActive },
       })
       const drawer = get().drawerTaskId
@@ -353,6 +451,10 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         activeSmart: nextActive ? get().activeSmart : null,
         drawerTaskId: drawer && removedTaskIds.has(drawer) ? null : drawer,
         composerColumnId: composer && removedColumnIds.has(composer) ? null : composer,
+        milestoneComposerProjectId:
+          get().milestoneComposerProjectId === projectId ? null : get().milestoneComposerProjectId,
+        issueComposerProjectId:
+          get().issueComposerProjectId === projectId ? null : get().issueComposerProjectId,
       })
     },
 
@@ -448,6 +550,179 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const reordered = without.map((c, i) => ({ ...c, order: ORDER_STEP * (i + 1) }))
       const byId = new Map(reordered.map((c) => [c.id, c]))
       commit({ ...ws, columns: ws.columns.map((c) => byId.get(c.id) ?? c) })
+    },
+
+    addMilestone: (projectId, input) => {
+      const title = input.title.trim()
+      if (!title || !input.dueDate) return null
+      const ws = get().ws
+      if (!ws.projects.some((project) => project.id === projectId)) return null
+      const now = nowISO()
+      const progress = clampProgress(input.progress ?? 0)
+      const milestone: Milestone = {
+        id: uid('m'),
+        projectId,
+        title,
+        deliverable: input.deliverable.trim(),
+        dueDate: input.dueDate,
+        progress,
+        order: nextOrder(ws.milestones.filter((m) => m.projectId === projectId)),
+        completedAt: progress >= 100 ? now : null,
+        createdAt: now,
+        updatedAt: now,
+        updates: [],
+      }
+      commit({ ...ws, milestones: [...ws.milestones, milestone] })
+      return milestone.id
+    },
+
+    updateMilestone: (milestoneId, patch) => {
+      const ws = get().ws
+      const target = ws.milestones.find((m) => m.id === milestoneId)
+      if (!target) return
+      if (patch.title !== undefined && !patch.title.trim()) return
+      const now = nowISO()
+      commit({
+        ...ws,
+        milestones: ws.milestones.map((m) =>
+          m.id === milestoneId
+            ? {
+                ...m,
+                ...patch,
+                title: patch.title !== undefined ? patch.title.trim() : m.title,
+                deliverable:
+                  patch.deliverable !== undefined ? patch.deliverable.trim() : m.deliverable,
+                updatedAt: now,
+              }
+            : m,
+        ),
+      })
+    },
+
+    logMilestoneProgress: (milestoneId, content, progress) => {
+      const text = content.trim()
+      if (!text) return
+      const ws = get().ws
+      const target = ws.milestones.find((m) => m.id === milestoneId)
+      if (!target) return
+      const now = nowISO()
+      const value = clampProgress(progress)
+      commit({
+        ...ws,
+        milestones: ws.milestones.map((m) =>
+          m.id === milestoneId
+            ? {
+                ...m,
+                progress: value,
+                completedAt: value >= 100 ? (m.completedAt ?? now) : null,
+                updatedAt: now,
+                updates: [
+                  ...m.updates,
+                  { id: uid('mu'), at: now, progress: value, content: text },
+                ],
+              }
+            : m,
+        ),
+      })
+    },
+
+    deleteMilestone: (milestoneId) => {
+      const ws = get().ws
+      commit({ ...ws, milestones: ws.milestones.filter((m) => m.id !== milestoneId) })
+    },
+
+    addIssue: (projectId, input) => {
+      const description = input.description.trim()
+      if (!description || !input.dueDate) return null
+      const ws = get().ws
+      if (!ws.projects.some((project) => project.id === projectId)) return null
+      const now = nowISO()
+      const status: IssueStatus =
+        input.status === 'doing' || input.status === 'closed' ? input.status : 'open'
+      const note = input.note?.trim() ?? ''
+      const issue: Issue = {
+        id: uid('i'),
+        projectId,
+        description,
+        reporter: input.reporter.trim(),
+        owner: input.owner.trim(),
+        priority: input.priority,
+        status,
+        dueDate: input.dueDate,
+        createdAt: now,
+        updatedAt: now,
+        closedAt: status === 'closed' ? now : null,
+        resolution: status === 'closed' ? note : '',
+        updates: note
+          ? [{ id: uid('iu'), at: now, note, status }]
+          : [],
+      }
+      commit({ ...ws, issues: [...ws.issues, issue] })
+      return issue.id
+    },
+
+    updateIssue: (issueId, patch) => {
+      const ws = get().ws
+      const target = ws.issues.find((issue) => issue.id === issueId)
+      if (!target) return
+      if (patch.description !== undefined && !patch.description.trim()) return
+      const now = nowISO()
+      commit({
+        ...ws,
+        issues: ws.issues.map((issue) =>
+          issue.id === issueId
+            ? {
+                ...issue,
+                ...patch,
+                description:
+                  patch.description !== undefined ? patch.description.trim() : issue.description,
+                reporter: patch.reporter !== undefined ? patch.reporter.trim() : issue.reporter,
+                owner: patch.owner !== undefined ? patch.owner.trim() : issue.owner,
+                updatedAt: now,
+              }
+            : issue,
+        ),
+      })
+    },
+
+    logIssueProgress: (issueId, input) => {
+      const note = input.note.trim()
+      if (!note) return false
+      const ws = get().ws
+      const target = ws.issues.find((issue) => issue.id === issueId)
+      if (!target) return false
+      const now = nowISO()
+      const status = input.status
+      const closedDate =
+        input.closedDate && input.closedDate.trim()
+          ? input.closedDate
+          : target.closedAt
+            ? toISODate(new Date(target.closedAt))
+            : todayISO()
+      const closedAt = status === 'closed' ? localISOFromDate(closedDate) : null
+      const dueDate = input.dueDate && input.dueDate.trim() ? input.dueDate : target.dueDate
+      commit({
+        ...ws,
+        issues: ws.issues.map((issue) =>
+          issue.id === issueId
+            ? {
+                ...issue,
+                status,
+                dueDate,
+                closedAt,
+                resolution: status === 'closed' ? note : issue.resolution,
+                updatedAt: now,
+                updates: [...issue.updates, { id: uid('iu'), at: now, note, status }],
+              }
+            : issue,
+        ),
+      })
+      return true
+    },
+
+    deleteIssue: (issueId) => {
+      const ws = get().ws
+      commit({ ...ws, issues: ws.issues.filter((issue) => issue.id !== issueId) })
     },
 
     addTask: (columnId, title, dueDate = null, dueTime = null, extra = {}) => {
@@ -638,8 +913,27 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
     openDrawer: (taskId) => set({ drawerTaskId: taskId }),
     closeDrawer: () => set({ drawerTaskId: null }),
-    openComposer: (columnId) => set({ composerColumnId: columnId }),
+    openComposer: (columnId) =>
+      set({
+        composerColumnId: columnId,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
+      }),
     closeComposer: () => set({ composerColumnId: null }),
+    openMilestoneComposer: (projectId) =>
+      set({
+        milestoneComposerProjectId: projectId,
+        composerColumnId: null,
+        issueComposerProjectId: null,
+      }),
+    closeMilestoneComposer: () => set({ milestoneComposerProjectId: null }),
+    openIssueComposer: (projectId) =>
+      set({
+        issueComposerProjectId: projectId,
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+      }),
+    closeIssueComposer: () => set({ issueComposerProjectId: null }),
     openSettings: () => set({ settingsOpen: true }),
     closeSettings: () => set({ settingsOpen: false }),
 
@@ -664,6 +958,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         activeModule: null,
         drawerTaskId: null,
         composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
         hydrated: true,
       })
       scheduleSave(next)
@@ -677,6 +973,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         activeSmart: null,
         activeModule: null,
         drawerTaskId: null,
+        composerColumnId: null,
+        milestoneComposerProjectId: null,
+        issueComposerProjectId: null,
         settingsOpen: false,
       })
       scheduleSave(ws)

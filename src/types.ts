@@ -1,5 +1,5 @@
 export type Priority = 0 | 1 | 2 | 3 // 无 / 低 / 中 / 高
-export type ViewMode = 'board' | 'list' | 'calendar'
+export type ViewMode = 'board' | 'list' | 'calendar' | 'milestones' | 'issues'
 export type Theme = 'system' | 'light' | 'dark'
 export type SmartView = 'inbox' | 'today' | 'upcoming' | 'done'
 
@@ -69,6 +69,68 @@ export interface Tag {
   color: string
 }
 
+/** 关键节点的一次进度更新。 */
+export interface MilestoneUpdate {
+  id: string
+  /** ISO 时间 */
+  at: string
+  /** 更新后的进度，0–100 */
+  progress: number
+  /** 本次交付了什么 */
+  content: string
+}
+
+/** 项目关键节点：计划交付的里程碑，进度手动维护。 */
+export interface Milestone {
+  id: string
+  projectId: string
+  title: string
+  /** 交付物 / 验收标准 */
+  deliverable: string
+  /** 计划完成日 YYYY-MM-DD */
+  dueDate: string
+  /** 0–100 */
+  progress: number
+  order: number
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+  updates: MilestoneUpdate[]
+}
+
+export type IssueStatus = 'open' | 'doing' | 'closed'
+export type IssuePriority = 'high' | 'mid' | 'low'
+
+/** 遗留问题的一条日常进展。 */
+export interface IssueUpdate {
+  id: string
+  /** ISO 时间 */
+  at: string
+  note: string
+  status: IssueStatus
+}
+
+/** 遗留问题：项目里没有当场解决、需要持续跟踪的问题。 */
+export interface Issue {
+  id: string
+  projectId: string
+  description: string
+  /** 提出人（自由输入） */
+  reporter: string
+  /** 责任人（自由输入） */
+  owner: string
+  priority: IssuePriority
+  status: IssueStatus
+  /** 计划完成日 YYYY-MM-DD */
+  dueDate: string
+  createdAt: string
+  updatedAt: string
+  closedAt: string | null
+  /** 闭环处理结果 */
+  resolution: string
+  updates: IssueUpdate[]
+}
+
 export interface Settings {
   theme: Theme
   lastProjectId: string | null
@@ -111,6 +173,8 @@ export interface Workspace {
   columns: Column[]
   tasks: Task[]
   tags: Tag[]
+  milestones: Milestone[]
+  issues: Issue[]
   settings: Settings
   timesheet: Timesheet
 }

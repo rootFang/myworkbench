@@ -7,11 +7,13 @@ import { emptyTimesheet } from './worktime'
 
 export function emptyWorkspace(): Workspace {
   return {
-    version: 2,
+    version: 3,
     projects: [],
     columns: [],
     tasks: [],
     tags: [],
+    milestones: [],
+    issues: [],
     settings: {
       theme: 'system',
       lastProjectId: null,
@@ -121,11 +123,13 @@ export function createSeedWorkspace(): Workspace {
   ]
 
   return {
-    version: 2,
+    version: 3,
     projects: [project],
     columns,
     tasks,
     tags: [meetingTag, readingTag],
+    milestones: [],
+    issues: [],
     settings: {
       theme: 'system',
       lastProjectId: projectId,
