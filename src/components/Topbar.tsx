@@ -11,7 +11,7 @@ const THEME_TITLE = { system: '跟随系统', light: '亮色', dark: '暗色' } 
 export function Topbar({ project }: { project: Project }) {
   const ws = useStore((s) => s.ws)
   const setProjectView = useStore((s) => s.setProjectView)
-  const openNewTask = useStore((s) => s.openNewTask)
+  const openComposer = useStore((s) => s.openComposer)
   const setTheme = useStore((s) => s.setTheme)
 
   const columns = sortedColumns(ws, project.id)
@@ -21,7 +21,9 @@ export function Topbar({ project }: { project: Project }) {
 
   const createTask = () => {
     if (!firstColumn) return
-    openNewTask(firstColumn.id)
+    // 新建表单在列里，列表/日历视图先切回看板
+    if (project.view !== 'board') setProjectView(project.id, 'board')
+    openComposer(firstColumn.id)
   }
 
   const cycleTheme = () => {

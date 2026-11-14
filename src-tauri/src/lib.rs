@@ -64,7 +64,7 @@ pub fn run() {
             // 配置式窗口无法指定 WebView2 缓存目录，这里手动创建以便在受限环境回退
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
                 .title("Workbench")
-                .inner_size(1280.0, 820.0)
+                .inner_size(1200.0, 820.0)
                 .min_inner_size(960.0, 640.0)
                 .center()
                 .data_directory(webview_data_dir(app.handle()))

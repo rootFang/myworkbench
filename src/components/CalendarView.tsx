@@ -1,6 +1,6 @@
 import { addMonths, format } from 'date-fns'
 import { useMemo, useState } from 'react'
-import { PRIORITY_COLOR, WEEKDAYS } from '../lib/constants'
+import { DEFAULT_DUE_TIME, PRIORITY_COLOR, WEEKDAYS } from '../lib/constants'
 import { formatMonthTitle, fromISODate, monthGrid, toISODate, todayISO } from '../lib/dates'
 import { projectedOccurrences } from '../lib/recurrence'
 import { repeatSummary } from '../lib/repeat'
@@ -65,7 +65,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
 
   const submit = () => {
     if (!addingDate || !draft.trim() || !targetColumn) return
-    addTask(targetColumn.id, draft, addingDate)
+    addTask(targetColumn.id, draft, addingDate, DEFAULT_DUE_TIME)
     setDraft('')
     setAddingDate(null)
   }

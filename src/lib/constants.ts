@@ -57,3 +57,6 @@ export const TAG_COLORS = [
 ]
 
 export const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
+
+/** 新建任务默认截止时间：下班前 */
+export const DEFAULT_DUE_TIME = '17:30'

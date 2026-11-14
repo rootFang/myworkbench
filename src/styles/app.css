@@ -523,8 +523,11 @@ html[data-theme='dark'] .topbar {
 }
 
 .board-column {
-  width: 260px;
-  flex: 0 0 260px;
+  /* 四列平分看板宽度，窗口不用拉很宽也能完整显示 */
+  flex: 1 1 0;
+  width: auto;
+  min-width: 206px;
+  max-width: 380px;
   display: flex;
   flex-direction: column;
   background: rgba(118, 118, 128, 0.09);
@@ -631,6 +634,7 @@ html[data-theme='dark'] .board-column.is-overdue-col {
 }
 
 .column-body {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -664,13 +668,15 @@ html[data-theme='dark'] .board-column.is-overdue-col {
 }
 
 .add-column {
-  flex: 0 0 168px;
+  flex: 0 0 40px;
+  width: 40px;
   height: 42px;
   border: 1.5px dashed var(--border-strong);
   border-radius: 14px;
   background: none;
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: 18px;
+  line-height: 1;
 }
 
 .add-column:hover {
@@ -680,7 +686,7 @@ html[data-theme='dark'] .board-column.is-overdue-col {
 }
 
 .column-ghost {
-  width: 260px;
+  width: 220px;
   padding: 9px 14px;
   border: none;
   border-radius: 14px;
@@ -2076,65 +2082,118 @@ html[data-theme='dark'] .task-card:hover {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/* 新建任务：先命名 */
-.newtask-dialog {
-  position: fixed;
-  z-index: 81;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 460px;
-  max-width: calc(100vw - 40px);
-  padding: 20px 22px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+/* 列内新建任务（不用弹窗） */
+.task-composer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 12px;
   background: var(--surface);
-  box-shadow: var(--shadow-lg);
-  animation: sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
-.newtask-kicker {
-  margin-bottom: 9px;
-  color: var(--text-faint);
-  font-size: 11px;
-  letter-spacing: 0.06em;
+html[data-theme='dark'] .task-composer {
+  background: #3a3a3c;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 0 0 0.5px rgba(255, 255, 255, 0.07);
 }
 
-.newtask-input {
+.composer-title {
   width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.composer-title::placeholder {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.composer-date {
+  width: 100%;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--fill);
   color: var(--text);
-  font-size: 15px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   outline: none;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.newtask-input:focus {
+.composer-date:focus {
   border-color: var(--accent);
   background: var(--surface);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.newtask-actions {
+.composer-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
+  gap: 6px;
 }
 
-.newtask-hint {
-  color: var(--text-faint);
-  font-size: 11.5px;
+.composer-time {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.newtask-buttons {
+.composer-time .time-field {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.composer-warn {
+  color: var(--danger);
+  font-size: 10.5px;
+}
+
+.composer-buttons {
+  flex: 0 0 auto;
   display: flex;
-  gap: 8px;
+  gap: 4px;
+}
+
+.composer-add,
+.composer-cancel {
+  height: 28px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.composer-add {
+  background: var(--accent);
+  color: #fff;
+}
+
+.composer-add:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.composer-cancel {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.composer-cancel:hover {
+  background: var(--hover);
 }
 
 .dialog-actions {

@@ -11,6 +11,7 @@ import { Fragment, useState, type CSSProperties } from 'react'
 import { useStore } from '../store/workspace'
 import type { Column, Tag, Task } from '../types'
 import { TaskCard, TaskCardView } from './TaskCard'
+import { TaskComposer } from './TaskComposer'
 import type { DropTarget } from './dnd/useTaskDnd'
 import { useTaskDnd } from './dnd/useTaskDnd'
 
@@ -34,7 +35,9 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
   const renameColumn = useStore((s) => s.renameColumn)
   const deleteColumn = useStore((s) => s.deleteColumn)
   const setDoneColumn = useStore((s) => s.setDoneColumn)
-  const openNewTask = useStore((s) => s.openNewTask)
+  const composerColumnId = useStore((s) => s.composerColumnId)
+  const openComposer = useStore((s) => s.openComposer)
+  const closeComposer = useStore((s) => s.closeComposer)
   const askConfirm = useStore((s) => s.askConfirm)
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -54,7 +57,10 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
   const showLineAt = (index: number) =>
     dropTarget !== null && dropTarget.columnId === column.id && dropTarget.index === index
 
-  const createTask = () => openNewTask(column.id)
+  const createTask = () => {
+    if (composerColumnId === column.id) closeComposer()
+    else openComposer(column.id)
+  }
 
   return (
     <section
@@ -156,6 +162,9 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
       </header>
 
       <div ref={setZoneRef} className={`column-body${isOver ? ' is-over' : ''}`}>
+        {composerColumnId === column.id && (
+          <TaskComposer columnId={column.id} onCancel={closeComposer} />
+        )}
         <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
           {tasks.map((task, index) => (
             <Fragment key={task.id}>
@@ -174,8 +183,14 @@ function BoardColumn({ column, tasks, tags, dropTarget }: ColumnProps) {
 function AddColumn({ projectId }: { projectId: string }) {
   const addColumn = useStore((s) => s.addColumn)
   return (
-    <button type="button" className="add-column" onClick={() => addColumn(projectId)}>
-      + 添加列
+    <button
+      type="button"
+      className="add-column"
+      onClick={() => addColumn(projectId)}
+      title="添加列"
+      aria-label="添加列"
+    >
+      +
     </button>
   )
 }

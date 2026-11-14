@@ -60,8 +60,8 @@ interface WorkspaceStore {
   activeSmart: SmartView | null
   activeModule: 'timesheet' | 'report' | null
   drawerTaskId: string | null
-  /** 正在为哪一列新建任务（弹出命名框） */
-  newTaskColumnId: string | null
+  /** 正在哪一列的列内新建表单里添加任务 */
+  composerColumnId: string | null
   settingsOpen: boolean
   confirm: ConfirmState | null
   toast: ToastState | null
@@ -114,8 +114,8 @@ interface WorkspaceStore {
 
   openDrawer: (taskId: string) => void
   closeDrawer: () => void
-  openNewTask: (columnId: string) => void
-  closeNewTask: () => void
+  openComposer: (columnId: string) => void
+  closeComposer: () => void
   openSettings: () => void
   closeSettings: () => void
   setTheme: (theme: Theme) => void
@@ -138,7 +138,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     activeSmart: null,
     activeModule: null,
     drawerTaskId: null,
-    newTaskColumnId: null,
+    composerColumnId: null,
     settingsOpen: false,
     confirm: null,
     toast: null,
@@ -347,13 +347,12 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const removedColumnIds = new Set(
         ws.columns.filter((c) => c.projectId === projectId).map((c) => c.id),
       )
-      const newTaskColumnId = get().newTaskColumnId
+      const composer = get().composerColumnId
       set({
         activeProjectId: nextActive,
         activeSmart: nextActive ? get().activeSmart : null,
         drawerTaskId: drawer && removedTaskIds.has(drawer) ? null : drawer,
-        newTaskColumnId:
-          newTaskColumnId && removedColumnIds.has(newTaskColumnId) ? null : newTaskColumnId,
+        composerColumnId: composer && removedColumnIds.has(composer) ? null : composer,
       })
     },
 
@@ -403,7 +402,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
           return patch ? { ...t, ...patch } : t
         }),
       })
-      if (get().newTaskColumnId === columnId) set({ newTaskColumnId: null })
+      if (get().composerColumnId === columnId) set({ composerColumnId: null })
     },
 
     setDoneColumn: (columnId) => {
@@ -639,8 +638,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
     openDrawer: (taskId) => set({ drawerTaskId: taskId }),
     closeDrawer: () => set({ drawerTaskId: null }),
-    openNewTask: (columnId) => set({ newTaskColumnId: columnId }),
-    closeNewTask: () => set({ newTaskColumnId: null }),
+    openComposer: (columnId) => set({ composerColumnId: columnId }),
+    closeComposer: () => set({ composerColumnId: null }),
     openSettings: () => set({ settingsOpen: true }),
     closeSettings: () => set({ settingsOpen: false }),
 
@@ -664,7 +663,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         activeSmart: null,
         activeModule: null,
         drawerTaskId: null,
-        newTaskColumnId: null,
+        composerColumnId: null,
         hydrated: true,
       })
       scheduleSave(next)
