@@ -44,6 +44,40 @@ export function issueClosedDay(issue: Issue): string | null {
   return issue.closedAt ? toISODate(new Date(issue.closedAt)) : null
 }
 
+/** 截至某天是否已经闭环；兼容「闭环后又重新打开」的历史。 */
+export function issueClosedAsOf(issue: Issue, dateISO: string): boolean {
+  const day = issueClosedDay(issue)
+  if (issue.status === 'closed' && day && day <= dateISO) return true
+  const updates = issue.updates.filter((update) => toISODate(new Date(update.at)) <= dateISO)
+  return updates.length > 0 && updates[updates.length - 1].status === 'closed'
+}
+
+/** 截至某天的闭环日期；闭环后又重开时取最后一次闭环那条更新。 */
+export function issueClosedDayAsOf(issue: Issue, dateISO: string): string | null {
+  const day = issueClosedDay(issue)
+  if (issue.status === 'closed' && day && day <= dateISO) return day
+  const updates = issue.updates.filter((update) => toISODate(new Date(update.at)) <= dateISO)
+  for (let index = updates.length - 1; index >= 0; index -= 1) {
+    if (updates[index].status === 'closed') {
+      return toISODate(new Date(updates[index].at))
+    }
+  }
+  return null
+}
+
+export function issueStatusAsOf(issue: Issue, dateISO: string): IssueStatus {
+  if (issueClosedAsOf(issue, dateISO)) return 'closed'
+  const updates = issue.updates.filter((update) => toISODate(new Date(update.at)) <= dateISO)
+  if (updates.length) return updates[updates.length - 1].status
+  return issue.status === 'closed' ? 'open' : issue.status
+}
+
+/** 截至某天的最新一条进展文字。 */
+export function issueNoteAsOf(issue: Issue, dateISO: string): string {
+  const updates = issue.updates.filter((update) => toISODate(new Date(update.at)) <= dateISO)
+  return updates.length ? updates[updates.length - 1].note : ''
+}
+
 /** 已闭环问题从提出到闭环的天数。 */
 export function issueDaysToClose(issue: Issue): number | null {
   if (!issue.closedAt) return null

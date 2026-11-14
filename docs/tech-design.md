@@ -1,4 +1,4 @@
-﻿# Workbench 技术方案
+# Workbench 技术方案
 
 > 版本 0.2.0 · 2026-11-09 · 面向 Windows 的本地待办 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
@@ -99,6 +99,8 @@ src/                        前端
 │  ├─ repeat.ts             周期规则、下一次日期
 │  ├─ recurrence.ts         到期补生成、日历周期预告
 │  ├─ report.ts             周报聚合与 CSV
+│  ├─ weeklyText.ts         复制周报的四章纯文本
+│  ├─ clipboard.ts          文本复制（Clipboard API + 兜底）
 │  ├─ milestones.ts         节点状态、进度快照、周报切片
 │  ├─ issues.ts             问题达成状况、筛选、分组统计
 │  ├─ xlsx.ts               极简 xlsx 生成（ZIP + OOXML）
@@ -441,6 +443,19 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - Rust 新增 `export_binary_file(path, Vec<u8>)`，与 `export_text_file` 相同的「原位置不可写 → 自动改存 exports」回退
 - 文件名：`workbench-issues-<项目名>-<YYYY-MM-DD>.xlsx`
 
+### 6.14 复制周报文本
+
+- `lib/weeklyText.ts` 是纯函数 `weeklyReportText(ws, range, today)`，不依赖 DOM，可直接单测
+- 固定四章：
+  1. 本周完成工作：`report.groups[].tasks`，按项目列出标题和 `outcome`
+  2. 关键进展：`ReportMilestone.weekUpdates`（本周每条更新）+ 本周前后进度差 + 状态 + 交付物
+  3. 遗留问题：先按 `reference` 汇总（总数/闭环率/本周新增/本周闭环/逾期未闭环/平均闭环），再列本周闭环，最后按项目列未闭环问题及其最新进展
+  4. 下一步计划：未完成节点中，`dueDate` 落在下周区间（下周一至下周日）或已经拖期的，带当前进度和缺口
+- 历史周使用 `report.reference`（今天或周日），问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`，不会把现在的结果套到过去
+- 输出为纯文本，用 `一、二、三、四`、`【项目】`、`·` 和缩进排版，不写 Markdown，粘贴到飞书 / 微信不会被当成源码
+- `lib/clipboard.ts` 先试 `navigator.clipboard.writeText`，失败退回临时 `textarea + execCommand('copy')`，兼容 WebView2 的权限限制
+- 周报顶栏新增「复制周报」按钮，复制成功 toast 提示；不产生文件
+
 ---
 
 ## 7. 前端状态与组件
@@ -522,7 +537,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（11 个文件 / 100 项） | 排序、日期、智能视图、工时、周期规则、周报、系统列、节点、问题、xlsx、store 动作 |
+| 纯逻辑 | vitest（12 个文件 / 106 项） | 排序、日期、智能视图、工时、周期规则、周报、周报文本、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |

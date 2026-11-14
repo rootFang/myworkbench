@@ -1,11 +1,11 @@
 import { addWeeks, startOfWeek, addDays } from 'date-fns'
 import type { Issue, Milestone, Project, Task, Workspace } from '../types'
 import { PRIORITY_LABEL } from './constants'
-import { addDaysISO, toISODate, todayISO } from './dates'
+import { addDaysISO, diffDays, toISODate, todayISO } from './dates'
 import {
-  issueClosedDay,
+  issueClosedAsOf,
+  issueClosedDayAsOf,
   issueCreatedDay,
-  issueDaysToClose,
   type IssueStats,
 } from './issues'
 import {
@@ -60,6 +60,8 @@ export interface ReportMilestone {
   doneThisWeek: boolean
   status: MilestoneStatus
   weekContent: string
+  /** 本周内的每一条进展，用于周报文本 */
+  weekUpdates: Milestone['updates']
 }
 
 export interface ReportIssueSummary extends IssueStats {
@@ -135,6 +137,7 @@ export function weekMilestones(
       doneThisWeek,
       status,
       weekContent: weekUpdates.length ? weekUpdates[weekUpdates.length - 1].content : '',
+      weekUpdates,
     })
   }
 
@@ -161,13 +164,13 @@ export function issueSummaryForWeek(
   for (const issue of issues) {
     const created = issueCreatedDay(issue)
     if (created >= range.start && created <= range.end) createdInWeek += 1
-    const closedDay = issueClosedDay(issue)
-    const closedByRef = issue.status === 'closed' && Boolean(closedDay && closedDay <= reference)
+    const closedDay = issueClosedDayAsOf(issue, reference)
+    const closedByRef = issueClosedAsOf(issue, reference)
     if (closedByRef) {
       closed += 1
-      if (closedDay && closedDay >= range.start && closedDay <= range.end) closedInWeek += 1
-      const days = issueDaysToClose(issue)
-      if (days !== null) {
+      if (closedDay) {
+        if (closedDay >= range.start && closedDay <= range.end) closedInWeek += 1
+        const days = Math.max(0, diffDays(closedDay, created))
         avgSum += days
         avgCount += 1
       }

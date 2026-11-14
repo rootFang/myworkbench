@@ -1,8 +1,10 @@
 import { save } from '@tauri-apps/plugin-dialog'
 import { format } from 'date-fns'
 import { useState } from 'react'
+import { copyText } from '../lib/clipboard'
 import { exportTextTo, getExportDir, isTauri } from '../lib/persistence'
 import { weekRange, weeklyReport, weeklyReportCSV, type ReportMilestone } from '../lib/report'
+import { weeklyReportText } from '../lib/weeklyText'
 import { useStore } from '../store/workspace'
 import type { Task } from '../types'
 
@@ -54,6 +56,14 @@ export function ReportView() {
 
   const joinExportPath = (dir: string) =>
     `${dir}${dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\'}${fileName}`
+
+  const handleCopy = async () => {
+    const ok = await copyText(weeklyReportText(ws, range))
+    notify(
+      ok ? '周报已复制，可直接粘贴到飞书 / 微信' : '复制失败，请再试一次',
+      ok ? 'success' : 'error',
+    )
+  }
 
   // 直接写数据目录，绕开系统文件夹的权限限制
   const handleExport = async () => {
@@ -107,6 +117,14 @@ export function ReportView() {
           <span className="muted">按项目汇总每周的任务、关键节点与问题闭环</span>
         </div>
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => void handleCopy()}
+            title="复制成纯文本，按四个章节排版，可直接粘贴到飞书"
+          >
+            复制周报
+          </button>
           <button type="button" className="btn ghost" onClick={() => void handleSaveAs()}>
             另存为…
           </button>
