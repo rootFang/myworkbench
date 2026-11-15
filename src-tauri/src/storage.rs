@@ -314,7 +314,40 @@ pub fn open_path_dir(path: String) -> Result<(), String> {
 fn open_dir_path(dir: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer")
+        // 先确保目录存在；自定义导出目录被删掉时，直接打开会报「找不到路径」。
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建目录失败: {e}"))?;
+
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        let wide: Vec<u16> = dir
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        // ShellExecuteW 走 Windows 外壳，不依赖 PATH 里是否有 explorer.exe。
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                PCWSTR::null(),
+                PCWSTR(wide.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result.0 as isize > 32 {
+            return Ok(());
+        }
+
+        // 极少数外壳被禁用的情况，退回 explorer.exe 的绝对路径。
+        let explorer = std::env::var_os("WINDIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+            .join("explorer.exe");
+        std::process::Command::new(explorer)
             .arg(dir)
             .spawn()
             .map_err(|e| format!("打开目录失败: {e}"))?;

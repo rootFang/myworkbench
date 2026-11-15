@@ -61,6 +61,14 @@ export function SettingsDialog() {
     }
   }
 
+  const handleOpenDataDir = async () => {
+    try {
+      await openDataDir()
+    } catch (error) {
+      notify(`打开目录失败：${String(error)}`, 'error')
+    }
+  }
+
   const handleOpenExportDir = async () => {
     if (!isTauri) return
     try {
@@ -174,7 +182,7 @@ export function SettingsDialog() {
                 type="button"
                 className="btn ghost"
                 disabled={!isTauri}
-                onClick={() => void openDataDir()}
+                onClick={() => void handleOpenDataDir()}
               >
                 打开目录
               </button>

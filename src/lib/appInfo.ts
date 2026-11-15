@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.3.0'
+export const APP_VERSION = '0.3.1'
 export const RELEASE_DATE = '2026-11-15'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '修复部分环境下点击「打开目录 / 打开导出位置」报错，改用 Windows ShellExecuteW 打开文件夹',
   '新增项目关键节点：交付物、计划完成日、百分比进度、进展时间线，自动判定延期与临期',
   '新增遗留问题台账：提出人/责任人/优先级/闭环情况/计划完成/达成状况，支持每日更新进展',
   '遗留问题支持按责任人、提出人、优先级、闭环、达成筛选，闭环饼图与五维统计',

@@ -1,6 +1,6 @@
 ﻿# Workbench 技术方案
 
-> 版本 0.3.0 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.3.1 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -455,7 +455,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 历史周统一用 `report.reference`，问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.3.0、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.3.1、发布日期、更新内容
 
 ---
 
@@ -527,8 +527,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.3.0_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.3.0.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.3.1_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.3.1.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -630,4 +630,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.3.0 · 技术方案 · 2026-11-15*
+*Workbench 0.3.1 · 技术方案 · 2026-11-15*

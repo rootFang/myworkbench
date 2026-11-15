@@ -4349,7 +4349,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workbench"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rfd",
  "serde",
@@ -4357,6 +4357,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "windows",
 ]
 
 [[package]]
