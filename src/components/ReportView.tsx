@@ -76,11 +76,20 @@ export function ReportView() {
     }
   }
 
+  const openContainingFolder = async (filePath: string) => {
+    try {
+      // 后端会把文件路径归一成父目录；这样即使走了 fallback，也打开实际文件所在目录。
+      await openDir(filePath)
+    } catch (error) {
+      notify(`打开导出位置失败：${String(error)}`, 'error')
+    }
+  }
+
   const notifyExported = (path: string, fallback: boolean) => {
     notify(
       fallback ? `原位置没有写入权限，已改存到 ${path}` : `已导出到 ${path}`,
       'success',
-      { label: '打开导出位置', onClick: () => void openExportFolder() },
+      { label: '打开导出位置', onClick: () => void openContainingFolder(path) },
     )
   }
 

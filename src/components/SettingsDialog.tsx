@@ -184,7 +184,7 @@ export function SettingsDialog() {
                 disabled={!isTauri}
                 onClick={() => void handleOpenDataDir()}
               >
-                打开目录
+                打开所在位置
               </button>
             </div>
 
@@ -221,7 +221,7 @@ export function SettingsDialog() {
                 disabled={!isTauri}
                 onClick={() => void handleOpenExportDir()}
               >
-                打开
+                打开所在位置
               </button>
             </div>
             <div className="settings-actions export-default-row">

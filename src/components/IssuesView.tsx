@@ -713,13 +713,12 @@ export function IssuesView({ projectId }: { projectId: string }) {
       const fileName = `workbench-issues-${safeName}-${today}.xlsx`
       const path = `${dir}${dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\'}${fileName}`
       const result = await exportBytesTo(path, workbook)
-      const folder = result.path.slice(0, Math.max(result.path.lastIndexOf('\\'), result.path.lastIndexOf('/')))
       notify(
         result.fallback
           ? `原位置没有写入权限，Excel 已改存到 ${result.path}`
           : `已导出 ${filtered.length} 条问题到 ${result.path}`,
         'success',
-        { label: '打开导出位置', onClick: () => void openDir(folder) },
+        { label: '打开导出位置', onClick: () => void openDir(result.path) },
       )
     } catch (error) {
       notify(`导出失败：${String(error)}`, 'error')

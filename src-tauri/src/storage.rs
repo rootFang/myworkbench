@@ -302,8 +302,10 @@ pub fn import_workspace(app: AppHandle, path: String) -> Result<String, String> 
 
 #[tauri::command]
 pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
-    let dir = data_dir(&app)?;
-    open_dir_path(&dir)
+    // 始终取数据文件的父目录，避免把 data.json 当成要打开的文件。
+    let file = data_path_of(&app)?;
+    let dir = file.parent().ok_or_else(|| "找不到数据目录".to_string())?;
+    open_dir_path(dir)
 }
 
 #[tauri::command]
@@ -311,9 +313,15 @@ pub fn open_path_dir(path: String) -> Result<(), String> {
     open_dir_path(&PathBuf::from(path))
 }
 
-fn open_dir_path(dir: &Path) -> Result<(), String> {
+fn open_dir_path(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
+        // 传进来的是文件时，打开它所在的目录，而不是让 Windows 去打开这个文件。
+        let dir = if path.is_file() {
+            path.parent().unwrap_or(path)
+        } else {
+            path
+        };
         // 先确保目录存在；自定义导出目录被删掉时，直接打开会报「找不到路径」。
         std::fs::create_dir_all(dir).map_err(|e| format!("创建目录失败: {e}"))?;
 
@@ -354,7 +362,7 @@ fn open_dir_path(dir: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = dir;
+        let _ = path;
     }
     Ok(())
 }
