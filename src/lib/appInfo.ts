@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.3.4'
+export const APP_VERSION = '0.3.5'
 export const RELEASE_DATE = '2026-11-15'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '修复飞书导入 Markdown 时汇总表格被拆开的问题：表格不再使用 :---: 居中分隔符',
   '默认窗口按屏幕自适应放大，窄窗口下列宽也自动收窄，保证看板四列完整显示',
   '周报导出的默认文件名改为该周最后一天（周日）',
   '修复「打开所在位置」把文件路径当文件打开的问题，统一打开文件所在目录，并绕开资源管理器 0xc0000142',

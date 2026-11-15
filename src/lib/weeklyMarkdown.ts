@@ -19,7 +19,8 @@ function table(headers: string[], rows: (string | number | null | undefined)[][]
   const alignRow = headers.map((_, index) => {
     const align = aligns[index] ?? 'left'
     if (align === 'right') return '---:'
-    if (align === 'center') return ':---:'
+    // 飞书 Markdown 导入对 :---: 居中对齐支持不完整，会把表格拆成
+    // “表头一行 + 数据行变成普通段落”。这里统一降级为无对齐。
     return '---'
   })
   const lines = [
@@ -256,8 +257,6 @@ export function weeklyReportMarkdown(
     )
   }
 
-  lines.push('')
-  lines.push('---')
   lines.push('')
   lines.push(`由 Workbench 生成 · ${format(new Date(), 'yyyy-MM-dd HH:mm')}`)
 

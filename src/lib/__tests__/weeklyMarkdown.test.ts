@@ -80,6 +80,7 @@ describe('周报 Markdown', () => {
     expect(text).toContain('## 三、遗留问题')
     expect(text).toContain('| 问题总数 | 已闭环 | 未闭环 | 逾期未闭环 | 闭环率 | 平均闭环 |')
     expect(text).toContain('## 四、下一步计划')
+    expect(text).not.toContain(':---:')
   })
 
   it('内容带成果、进度变化和状态', () => {
