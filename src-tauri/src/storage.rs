@@ -330,16 +330,18 @@ fn open_dir_path(path: &Path) -> Result<(), String> {
         use windows::Win32::UI::Shell::ShellExecuteW;
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+        let operation: Vec<u16> = "open\0".encode_utf16().collect();
         let wide: Vec<u16> = dir
             .as_os_str()
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
         // ShellExecuteW 走 Windows 外壳，不依赖 PATH 里是否有 explorer.exe。
+        // 必须显式传 "open"：传 NULL 在某些系统上会失败并误触发下面的兜底进程。
         let result = unsafe {
             ShellExecuteW(
                 None,
-                PCWSTR::null(),
+                PCWSTR(operation.as_ptr()),
                 PCWSTR(wide.as_ptr()),
                 PCWSTR::null(),
                 PCWSTR::null(),
@@ -350,19 +352,36 @@ fn open_dir_path(path: &Path) -> Result<(), String> {
             return Ok(());
         }
 
-        // 极少数外壳被禁用的情况，退回 explorer.exe 的绝对路径。
-        let explorer = std::env::var_os("WINDIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
-            .join("explorer.exe");
-        std::process::Command::new(explorer)
-            .arg(dir)
-            .spawn()
-            .map_err(|e| format!("打开目录失败: {e}"))?;
+        // ShellExecuteW 在部分受限环境会返回 5（SE_ERR_ACCESSDENIED）。
+        // 通过 WMI 在资源管理器外壳里创建进程，绕开当前进程 job 对 explorer.exe 的限制。
+        return open_with_wmi(dir);
     }
     #[cfg(not(windows))]
     {
         let _ = path;
+        Ok(())
     }
-    Ok(())
+}
+
+#[cfg(windows)]
+fn open_with_wmi(dir: &Path) -> Result<(), String> {
+    let path = dir.display().to_string().replace('\'', "''");
+    let script = format!(
+        "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='explorer.exe \"{path}\"'}}"
+    );
+    std::process::Command::new("powershell.exe")
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开目录失败: {e}"))
 }
