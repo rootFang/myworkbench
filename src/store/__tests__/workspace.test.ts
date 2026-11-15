@@ -191,6 +191,13 @@ describe('workspace store', () => {
     expect(task(id)?.columnId).toBe('c2')
   })
 
+  it('设置默认导出位置', () => {
+    state().setExportDir('D:\\Workbench\\导出')
+    expect(state().ws.settings.exportDir).toBe('D:\\Workbench\\导出')
+    state().setExportDir(null)
+    expect(state().ws.settings.exportDir).toBeNull()
+  })
+
   it('新增节点并记录进展，100% 自动完成，降进度可重新打开', () => {
     const id = state().addMilestone('p1', {
       title: '  接口联调 ',

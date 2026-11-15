@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue, Milestone, Workspace } from '../../types'
 import { makeWorkspace } from './fixtures'
-import { tasksCompletedInRange, weekRange, weeklyReport, weeklyReportCSV } from '../report'
+import { tasksCompletedInRange, weekRange, weeklyReport } from '../report'
 
 const localISO = (year: number, month: number, day: number, hour = 10): string =>
   new Date(year, month - 1, day, hour, 0, 0).toISOString()
@@ -70,18 +70,6 @@ describe('周报', () => {
     expect(report.projectCount).toBe(2)
     expect(report.groups.map((group) => group.project.name)).toEqual(['测试项目', '项目二'])
     expect(report.groups[0].tasks.map((task) => task.title)).toEqual(['首页视觉稿', '临时帮忙'])
-  })
-
-  it('导出 CSV 带 BOM、转义逗号并附项目汇总', () => {
-    const ws = completedWorkspace()
-    const csv = weeklyReportCSV(ws, weekRange(0, new Date(2026, 10, 11, 12)))
-    expect(csv.startsWith('\ufeff')).toBe(true)
-    expect(csv).toContain('"报告,含逗号"')
-    expect(csv).toContain('交付 3 版方案，确定蓝色主视觉')
-    expect(csv).toContain('周报,2026-11-09 至 2026-11-15')
-    expect(csv).toContain('测试项目,2')
-    expect(csv).toContain('项目二,1')
-    expect(csv).toContain('合计,3')
   })
 })
 
@@ -223,15 +211,5 @@ describe('周报里的节点与问题', () => {
     // p2 的问题都还没创建，所以不显示问题区
     const p2 = report.groups.find((group) => group.project.id === 'p2')
     expect(p2?.issues).toBeNull()
-  })
-
-  it('CSV 追加节点与问题两块', () => {
-    const csv = weeklyReportCSV(workspaceWithExtras(), range)
-    expect(csv).toContain('关键节点进展')
-    expect(csv).toContain('接口联调')
-    expect(csv).toContain('审批回调通了')
-    expect(csv).toContain('遗留问题闭环')
-    expect(csv).toContain('测试项目,2,1,1,0,1,50%,7')
-    expect(csv).toContain('延期节点,1')
   })
 })

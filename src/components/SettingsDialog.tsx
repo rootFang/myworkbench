@@ -1,12 +1,15 @@
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { useEffect, useState } from 'react'
+import { APP_AUTHOR, APP_VERSION, CHANGELOG, RELEASE_DATE } from '../lib/appInfo'
 import { todayISO } from '../lib/dates'
 import {
   exportWorkspaceTo,
   getDataPath,
+  getExportDir,
   importWorkspaceFrom,
   isTauri,
   openDataDir,
+  openDir,
 } from '../lib/persistence'
 import { useStore } from '../store/workspace'
 import type { Theme } from '../types'
@@ -21,17 +24,51 @@ export function SettingsDialog() {
   const ws = useStore((s) => s.ws)
   const closeSettings = useStore((s) => s.closeSettings)
   const setTheme = useStore((s) => s.setTheme)
+  const setExportDir = useStore((s) => s.setExportDir)
   const notify = useStore((s) => s.notify)
   const askConfirm = useStore((s) => s.askConfirm)
   const applyImport = useStore((s) => s.applyImport)
   const clearAll = useStore((s) => s.clearAll)
 
   const [dataPath, setDataPath] = useState('读取中…')
+  const [defaultExportDir, setDefaultExportDir] = useState('读取中…')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     void getDataPath().then(setDataPath)
+    void getExportDir().then(setDefaultExportDir)
   }, [])
+
+  const currentExportDir = ws.settings.exportDir?.trim() || defaultExportDir
+  const isCustomExportDir = Boolean(ws.settings.exportDir?.trim())
+
+  const handleChooseExportDir = async () => {
+    if (!isTauri) {
+      notify('浏览器预览模式不支持选择文件夹', 'info')
+      return
+    }
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: '选择默认导出位置',
+      })
+      if (!selected || Array.isArray(selected)) return
+      setExportDir(selected)
+      notify('默认导出位置已更新', 'success')
+    } catch (error) {
+      notify(`选择文件夹失败：${String(error)}`, 'error')
+    }
+  }
+
+  const handleOpenExportDir = async () => {
+    if (!isTauri) return
+    try {
+      await openDir(currentExportDir)
+    } catch (error) {
+      notify(`打开导出位置失败：${String(error)}`, 'error')
+    }
+  }
 
   const handleExport = async () => {
     if (!isTauri) {
@@ -154,6 +191,51 @@ export function SettingsDialog() {
           </section>
 
           <section className="settings-section">
+            <h3>导出位置</h3>
+            <p className="muted small">
+              周报 Excel / Markdown 默认保存到这里。导出时仍可以用「另存为…」临时改到别的位置。
+            </p>
+            <div className="path-row">
+              <code className="data-path" title={currentExportDir}>
+                {currentExportDir}
+              </code>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!isTauri}
+                onClick={() => void handleChooseExportDir()}
+              >
+                选择文件夹…
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!isTauri}
+                onClick={() => void handleOpenExportDir()}
+              >
+                打开
+              </button>
+            </div>
+            <div className="settings-actions export-default-row">
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!isCustomExportDir}
+                onClick={() => setExportDir(null)}
+              >
+                恢复默认位置
+              </button>
+              <span className="muted small">
+                默认：{defaultExportDir}
+                {isCustomExportDir ? ' · 当前使用自定义位置' : ''}
+              </span>
+            </div>
+            <p className="muted small export-hint">
+              文件按周命名，例如 workbench-weekly-2026-11-09.xlsx、workbench-weekly-2026-11-09.md。
+            </p>
+          </section>
+
+          <section className="settings-section">
             <h3>危险操作</h3>
             <p className="muted small">清空后会立即写盘，当前文件会被清空版本覆盖（上一版仍保留在 data.bak.json）。</p>
             <button
@@ -179,8 +261,21 @@ export function SettingsDialog() {
 
           <section className="settings-section about">
             <h3>关于</h3>
-            <p className="muted small">Workbench 0.2.0 · 本地优先 · 不联网 · 无遥测</p>
-            <p className="muted small">快捷键：Esc 关闭面板；Ctrl/⌘+S 保存任务；拖拽卡片改变状态与顺序。</p>
+            <p className="about-title">
+              Workbench <span>v{APP_VERSION}</span>
+            </p>
+            <p className="muted small">
+              作者：{APP_AUTHOR} · 发布日期：{RELEASE_DATE}
+            </p>
+            <p className="muted small">本地优先 · 不联网 · 数据只存本机</p>
+            <div className="changelog">
+              <h4>本次更新</h4>
+              <ul>
+                {CHANGELOG.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
           </section>
         </div>
       </div>

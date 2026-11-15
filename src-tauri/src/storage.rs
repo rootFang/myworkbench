@@ -303,10 +303,19 @@ pub fn import_workspace(app: AppHandle, path: String) -> Result<String, String> 
 #[tauri::command]
 pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
     let dir = data_dir(&app)?;
+    open_dir_path(&dir)
+}
+
+#[tauri::command]
+pub fn open_path_dir(path: String) -> Result<(), String> {
+    open_dir_path(&PathBuf::from(path))
+}
+
+fn open_dir_path(dir: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         std::process::Command::new("explorer")
-            .arg(&dir)
+            .arg(dir)
             .spawn()
             .map_err(|e| format!("打开目录失败: {e}"))?;
     }

@@ -28,10 +28,16 @@ import type {
   Workspace,
 } from '../types'
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export interface ToastState {
   id: number
   message: string
   tone: 'info' | 'success' | 'error'
+  action?: ToastAction
 }
 
 export interface ConfirmState {
@@ -109,7 +115,7 @@ interface WorkspaceStore {
   toast: ToastState | null
 
   hydrate: () => Promise<void>
-  notify: (message: string, tone?: ToastState['tone']) => void
+  notify: (message: string, tone?: ToastState['tone'], action?: ToastAction) => void
   askConfirm: (state: ConfirmState) => void
   closeConfirm: () => void
 
@@ -181,6 +187,7 @@ interface WorkspaceStore {
   openSettings: () => void
   closeSettings: () => void
   setTheme: (theme: Theme) => void
+  setExportDir: (dir: string | null) => void
   toggleSidebar: () => void
 
   applyImport: (ws: Workspace) => void
@@ -207,9 +214,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     confirm: null,
     toast: null,
 
-    notify: (message, tone = 'info') => {
+    notify: (message, tone = 'info', action) => {
       const id = Date.now() + Math.floor(Math.random() * 1000)
-      set({ toast: { id, message, tone } })
+      set({ toast: { id, message, tone, action } })
       globalThis.setTimeout(() => {
         if (get().toast?.id === id) set({ toast: null })
       }, 3800)
@@ -940,6 +947,11 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     setTheme: (theme) => {
       const ws = get().ws
       commit({ ...ws, settings: { ...ws.settings, theme } })
+    },
+
+    setExportDir: (exportDir) => {
+      const ws = get().ws
+      commit({ ...ws, settings: { ...ws.settings, exportDir } })
     },
 
     toggleSidebar: () => {

@@ -1,10 +1,16 @@
 import { save } from '@tauri-apps/plugin-dialog'
 import { format } from 'date-fns'
 import { useState } from 'react'
-import { copyText } from '../lib/clipboard'
-import { exportTextTo, getExportDir, isTauri } from '../lib/persistence'
-import { weekRange, weeklyReport, weeklyReportCSV, type ReportMilestone } from '../lib/report'
-import { weeklyReportText } from '../lib/weeklyText'
+import {
+  exportBytesTo,
+  exportTextTo,
+  getExportDir,
+  isTauri,
+  openDir,
+} from '../lib/persistence'
+import { weekRange, weeklyReport, type ReportMilestone } from '../lib/report'
+import { weeklyReportMarkdown } from '../lib/weeklyMarkdown'
+import { buildWeeklyWorkbook } from '../lib/weeklyXlsx'
 import { useStore } from '../store/workspace'
 import type { Task } from '../types'
 
@@ -52,29 +58,45 @@ export function ReportView() {
 
   const range = weekRange(offset)
   const report = weeklyReport(ws, range)
-  const fileName = `workbench-weekly-${range.start}.csv`
 
-  const joinExportPath = (dir: string) =>
-    `${dir}${dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\'}${fileName}`
+  const resolveExportDir = async (): Promise<string> => {
+    const custom = ws.settings.exportDir?.trim()
+    if (custom) return custom
+    return getExportDir()
+  }
 
-  const handleCopy = async () => {
-    const ok = await copyText(weeklyReportText(ws, range))
+  const joinPath = (dir: string, name: string) =>
+    `${dir}${dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\'}${name}`
+
+  const openExportFolder = async () => {
+    try {
+      await openDir(await resolveExportDir())
+    } catch (error) {
+      notify(`打开导出位置失败：${String(error)}`, 'error')
+    }
+  }
+
+  const notifyExported = (path: string, fallback: boolean) => {
     notify(
-      ok ? '周报已复制，可直接粘贴到飞书 / 微信' : '复制失败，请再试一次',
-      ok ? 'success' : 'error',
+      fallback ? `原位置没有写入权限，已改存到 ${path}` : `已导出到 ${path}`,
+      'success',
+      { label: '打开导出位置', onClick: () => void openExportFolder() },
     )
   }
 
-  // 直接写数据目录，绕开系统文件夹的权限限制
-  const handleExport = async () => {
+  const writeReport = async (format: 'xlsx' | 'md', target?: string) => {
     if (!isTauri) {
       notify('浏览器预览模式不支持导出文件', 'info')
       return
     }
     try {
-      const dir = await getExportDir()
-      const result = await exportTextTo(joinExportPath(dir), weeklyReportCSV(ws, range))
-      notify(`周报已保存到 ${result.path}`, 'success')
+      const name = `workbench-weekly-${range.start}.${format}`
+      const path = target ?? joinPath(await resolveExportDir(), name)
+      const result =
+        format === 'xlsx'
+          ? await exportBytesTo(path, buildWeeklyWorkbook(ws, range))
+          : await exportTextTo(path, weeklyReportMarkdown(ws, range))
+      notifyExported(result.path, result.fallback)
     } catch (error) {
       notify(`导出失败：${String(error)}`, 'error')
     }
@@ -86,27 +108,32 @@ export function ReportView() {
       return
     }
     try {
-      let defaultPath = fileName
+      let defaultPath = `workbench-weekly-${range.start}.xlsx`
       try {
-        defaultPath = joinExportPath(await getExportDir())
+        defaultPath = joinPath(await resolveExportDir(), defaultPath)
       } catch {
         // 取不到导出目录就用文件名，让系统对话框自己选
       }
       const target = await save({
         defaultPath,
-        filters: [{ name: 'CSV 表格', extensions: ['csv'] }],
+        filters: [
+          { name: 'Excel 工作簿', extensions: ['xlsx'] },
+          { name: 'Markdown', extensions: ['md'] },
+        ],
       })
       if (!target) return
-      const result = await exportTextTo(target, weeklyReportCSV(ws, range))
-      notify(
-        result.fallback
-          ? `原位置没有写入权限，周报已改存到 ${result.path}`
-          : `周报已导出到 ${result.path}`,
-        'success',
-      )
+      await writeReport(target.toLowerCase().endsWith('.md') ? 'md' : 'xlsx', target)
     } catch (error) {
       notify(`导出失败：${String(error)}`, 'error')
     }
+  }
+
+  const handleOpenExportDir = async () => {
+    if (!isTauri) {
+      notify('浏览器预览模式不支持打开目录', 'info')
+      return
+    }
+    await openExportFolder()
   }
 
   return (
@@ -120,21 +147,29 @@ export function ReportView() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => void handleCopy()}
-            title="复制成纯文本，按四个章节排版，可直接粘贴到飞书"
+            onClick={() => void writeReport('md')}
+            title="导出带表格的 Markdown 文件到默认导出位置"
           >
-            复制周报
+            导出 Markdown
           </button>
           <button type="button" className="btn ghost" onClick={() => void handleSaveAs()}>
             另存为…
           </button>
           <button
             type="button"
-            className="btn primary"
-            onClick={() => void handleExport()}
-            title="直接保存到数据目录的 exports，不受系统文件夹权限影响"
+            className="btn ghost"
+            onClick={() => void handleOpenExportDir()}
+            title="打开当前默认导出文件夹"
           >
-            导出 CSV
+            打开导出位置
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => void writeReport('xlsx')}
+            title="导出单 Sheet Excel 到默认导出位置"
+          >
+            导出 Excel
           </button>
         </div>
       </header>

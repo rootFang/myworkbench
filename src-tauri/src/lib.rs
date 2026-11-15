@@ -59,6 +59,7 @@ pub fn run() {
             storage::export_dir,
             storage::import_workspace,
             storage::open_data_dir,
+            storage::open_path_dir,
             storage::data_path,
         ])
         .setup(|app| {

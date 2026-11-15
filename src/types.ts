@@ -136,6 +136,8 @@ export interface Settings {
   lastProjectId: string | null
   lastSmartView: SmartView | null
   sidebarCollapsed: boolean
+  /** 自定义导出目录；null 表示数据目录下的 exports */
+  exportDir: string | null
 }
 
 /** 某一天的打卡记录；一天最多一条。 */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildXlsx, crc32, __internals } from '../xlsx'
+import { buildXlsx, buildXlsxGrid, crc32, __internals, XLSX_STYLE } from '../xlsx'
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
@@ -50,5 +50,29 @@ describe('xlsx 生成', () => {
 
   it('crc32 校验值正确', () => {
     expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926)
+  })
+
+  it('grid 模式支持样式和横向合并单元格', () => {
+    const bytes = buildXlsxGrid([
+      {
+        name: '周报',
+        grid: [
+          [{ value: '标题', style: XLSX_STYLE.title, span: 3 }, { value: '尾部', style: XLSX_STYLE.bodyBorder }],
+          [
+            { value: 'A', style: XLSX_STYLE.section, span: 2 },
+            { value: 'B', style: XLSX_STYLE.red },
+            { value: 'C', style: XLSX_STYLE.bodyBorder },
+          ],
+        ],
+        widths: [20, 20, 20, 20],
+        rowHeights: [30, 24],
+      },
+    ])
+    const text = decode(bytes)
+    expect(text).toContain('<mergeCells count="2">')
+    expect(text).toContain('<mergeCell ref="A1:C1"/>')
+    expect(text).toContain('<mergeCell ref="A2:B2"/>')
+    expect(text).toContain('<row r="1" ht="30" customHeight="1">')
+    expect(text).toContain('标题')
   })
 })

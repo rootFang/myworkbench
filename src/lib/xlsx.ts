@@ -14,6 +14,45 @@ export interface SheetSpec {
   header?: boolean
 }
 
+/** 单 Sheet 报表用：可指定每个单元格的样式和横向合并列数。 */
+export interface GridCell {
+  value: CellValue
+  style?: number
+  span?: number
+}
+
+export interface GridSheet {
+  name: string
+  grid: (GridCell | null)[][]
+  widths?: number[]
+  rowHeights?: number[]
+  /** 冻结前 N 行 */
+  freezeRows?: number
+}
+
+/** 与 styles.xml 中 cellXfs 的顺序一一对应。 */
+export const XLSX_STYLE = {
+  normal: 0,
+  header: 1,
+  body: 2,
+  title: 3,
+  summary: 4,
+  section: 5,
+  subhead: 6,
+  tableHead: 7,
+  metric: 8,
+  red: 9,
+  orange: 10,
+  green: 11,
+  blue: 12,
+  gray: 13,
+  footer: 14,
+  bodyBorder: 15,
+  numBorder: 16,
+  progress: 17,
+  delta: 18,
+} as const
+
 const encoder = new TextEncoder()
 
 function escapeXml(value: string): string {
@@ -92,28 +131,134 @@ ${filter}
 </worksheet>`
 }
 
+function gridSheetXml(sheet: GridSheet): string {
+  const rows = sheet.grid
+  const lastRow = Math.max(1, rows.length)
+  const maxColumns = Math.max(
+    1,
+    ...rows.map((row) => row.reduce((sum, cell) => sum + (cell?.span ?? 1), 0)),
+  )
+  const lastCol = columnName(maxColumns - 1)
+  const dimension = `A1:${lastCol}${lastRow}`
+  const merges: string[] = []
+
+  const cols = (sheet.widths ?? [])
+    .map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`)
+    .join('')
+
+  const rowXml = rows
+    .map((cells, rowIndex) => {
+      const rowNumber = rowIndex + 1
+      let columnIndex = 0
+      const cellsXml = cells
+        .map((cell) => {
+          const start = columnIndex
+          columnIndex += cell?.span ?? 1
+          if (!cell) return ''
+          const ref = `${columnName(start)}${rowNumber}`
+          const style = cell.style ?? 0
+          if (cell.span && cell.span > 1) {
+            merges.push(`${ref}:${columnName(start + cell.span - 1)}${rowNumber}`)
+          }
+          if (cell.value === null || cell.value === undefined || cell.value === '') {
+            return `<c r="${ref}" s="${style}"/>`
+          }
+          if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+            return `<c r="${ref}" s="${style}"><v>${cell.value}</v></c>`
+          }
+          return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${escapeXml(
+            String(cell.value),
+          )}</t></is></c>`
+        })
+        .join('')
+      const height = sheet.rowHeights?.[rowIndex]
+        ? ` ht="${sheet.rowHeights[rowIndex]}" customHeight="1"`
+        : ''
+      return `<row r="${rowNumber}"${height}>${cellsXml}</row>`
+    })
+    .join('')
+
+  const freeze = sheet.freezeRows
+    ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${sheet.freezeRows}" topLeftCell="A${
+        sheet.freezeRows + 1
+      }" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+    : ''
+  const mergeXml = merges.length
+    ? `<mergeCells count="${merges.length}">${merges
+        .map((ref) => `<mergeCell ref="${ref}"/>`)
+        .join('')}</mergeCells>`
+    : ''
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<dimension ref="${dimension}"/>
+${freeze}
+<sheetFormatPr defaultRowHeight="15"/>
+${cols ? `<cols>${cols}</cols>` : ''}
+<sheetData>${rowXml}</sheetData>
+${mergeXml}
+</worksheet>`
+}
+
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="2">
+<fonts count="13">
 <font><sz val="11"/><name val="Calibri"/></font>
 <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+<font><b/><sz val="16"/><color rgb="FF1D1D1F"/><name val="Calibri"/></font>
+<font><sz val="10"/><color rgb="FF6E6E73"/><name val="Calibri"/></font>
+<font><b/><sz val="10"/><color rgb="FF6E6E73"/><name val="Calibri"/></font>
+<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FFD92D20"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FFB86200"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FF1F8A3B"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FF0B63CE"/><name val="Calibri"/></font>
+<font><sz val="9"/><color rgb="FFA1A1A6"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FF1D1D1F"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FF2F5BEA"/><name val="Calibri"/></font>
 </fonts>
-<fills count="3">
+<fills count="9">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF4C6FFF"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F7"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFF6F8FF"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFFF0EF"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFFF7E8"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFEAF8EE"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFEAF2FF"/><bgColor indexed="64"/></patternFill></fill>
 </fills>
-<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<borders count="2">
+<border><left/><right/><top/><bottom/><diagonal/></border>
+<border><left style="thin"><color rgb="FFD9D9DE"/></left><right style="thin"><color rgb="FFD9D9DE"/></right><top style="thin"><color rgb="FFD9D9DE"/></top><bottom style="thin"><color rgb="FFD9D9DE"/></bottom><diagonal/></border>
+</borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="3">
+<cellXfs count="19">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="5" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="6" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="7" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="8" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="9" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="10" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="11" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="12" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+<dxfs count="0"/>
 </styleSheet>`
 
-function workbookXml(sheets: SheetSpec[]): string {
+function workbookXml(sheets: { name: string }[]): string {
   const entries = sheets
     .map(
       (sheet, index) =>
@@ -300,6 +445,21 @@ function buildZip(entries: ZipEntry[]): Uint8Array {
 /** 生成一个可在 Excel / WPS 中打开的 .xlsx 文件。 */
 export function buildXlsx(sheets: SheetSpec[]): Uint8Array {
   const list = sheets.length ? sheets : [{ name: 'Sheet1', rows: [['']] }]
+  return packSheets(list, list.map((sheet) => sheetXml(sheet)))
+}
+
+/** 用显式单元格样式和合并单元格生成单 Sheet / 多 Sheet 报表。 */
+export function buildXlsxGrid(sheets: GridSheet[]): Uint8Array {
+  const list = sheets.length
+    ? sheets
+    : [{ name: 'Sheet1', grid: [[{ value: '' }]] }]
+  return packSheets(list, list.map((sheet) => gridSheetXml(sheet)))
+}
+
+function packSheets(
+  list: { name: string }[],
+  sheetXmlList: string[],
+): Uint8Array {
   const entries: ZipEntry[] = [
     { name: '[Content_Types].xml', data: encoder.encode(contentTypes(list.length)) },
     { name: '_rels/.rels', data: encoder.encode(rootRels()) },
@@ -308,9 +468,9 @@ export function buildXlsx(sheets: SheetSpec[]): Uint8Array {
     { name: 'xl/workbook.xml', data: encoder.encode(workbookXml(list)) },
     { name: 'xl/_rels/workbook.xml.rels', data: encoder.encode(workbookRels(list.length)) },
     { name: 'xl/styles.xml', data: encoder.encode(STYLES_XML) },
-    ...list.map((sheet, index) => ({
+    ...sheetXmlList.map((xml, index) => ({
       name: `xl/worksheets/sheet${index + 1}.xml`,
-      data: encoder.encode(sheetXml(sheet)),
+      data: encoder.encode(xml),
     })),
   ]
   return buildZip(entries)

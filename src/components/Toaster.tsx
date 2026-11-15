@@ -5,7 +5,12 @@ export function Toaster() {
   if (!toast) return null
   return (
     <div className={`toast ${toast.tone}`} role="status" key={toast.id}>
-      {toast.message}
+      <span>{toast.message}</span>
+      {toast.action && (
+        <button type="button" className="toast-action" onClick={toast.action.onClick}>
+          {toast.action.label}
+        </button>
+      )}
     </div>
   )
 }

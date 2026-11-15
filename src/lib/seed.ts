@@ -19,6 +19,7 @@ export function emptyWorkspace(): Workspace {
       lastProjectId: null,
       lastSmartView: null,
       sidebarCollapsed: false,
+      exportDir: null,
     },
     timesheet: emptyTimesheet(),
   }
@@ -135,6 +136,7 @@ export function createSeedWorkspace(): Workspace {
       lastProjectId: projectId,
       lastSmartView: null,
       sidebarCollapsed: false,
+      exportDir: null,
     },
     timesheet: emptyTimesheet(),
   }

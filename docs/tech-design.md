@@ -1,6 +1,6 @@
-# Workbench 技术方案
+﻿# Workbench 技术方案
 
-> 版本 0.2.0 · 2026-11-09 · 面向 Windows 的本地待办 + 工时工作台
+> 版本 0.3.0 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -13,7 +13,7 @@
 
 1. **任务管理**：看板 / 列表 / 日历三视图，拖拽改状态与顺序；支持每天/每周/每月重复
 2. **工时统计**：每日打卡，自动计算月度工时、缺口与加班
-3. **周报**：按项目汇总每周完成情况，导出 CSV
+3. **周报**：按项目汇总每周完成情况，导出四章 Markdown 表格和单 Sheet Excel
 
 ### 1.2 设计约束
 
@@ -98,9 +98,11 @@ src/                        前端
 │  ├─ dates.ts              本地日期、截止文案
 │  ├─ repeat.ts             周期规则、下一次日期
 │  ├─ recurrence.ts         到期补生成、日历周期预告
-│  ├─ report.ts             周报聚合与 CSV
-│  ├─ weeklyText.ts         复制周报的四章纯文本
-│  ├─ clipboard.ts          文本复制（Clipboard API + 兜底）
+│  ├─ report.ts             周报聚合
+│  ├─ weeklyData.ts         周报四章数据模型（任务/节点/问题/下一步）
+│  ├─ weeklyMarkdown.ts     四章 Markdown 表格
+│  ├─ weeklyXlsx.ts         单 Sheet Excel 报表
+│  ├─ appInfo.ts            版本、发布日期、作者、更新说明
 │  ├─ milestones.ts         节点状态、进度快照、周报切片
 │  ├─ issues.ts             问题达成状况、筛选、分组统计
 │  ├─ xlsx.ts               极简 xlsx 生成（ZIP + OOXML）
@@ -115,7 +117,7 @@ src/                        前端
 │  ├─ TimesheetView.tsx     工时月视图 + 打卡弹窗
 │  ├─ MilestoneView.tsx     关键节点列表、进展记录
 │  ├─ IssuesView.tsx        遗留问题台账、筛选、闭环饼图
-│  ├─ ReportView.tsx        周报 + CSV 导出
+│  ├─ ReportView.tsx        周报 + Markdown / Excel 导出
 │  ├─ TimePicker.tsx        24 小时时间选择器
 │  ├─ fields.tsx            优先级 / 日期 / 标签
 │  ├─ Sidebar/Topbar/...    外壳组件
@@ -390,9 +392,11 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 节点进度：取参考日及之前最后一条 `MilestoneUpdate`；本周变化 = 参考日进度 − 上周日进度
 - 问题统计：只算参考日前创建的问题；`closed` 只算参考日前已闭环的；`createdInWeek` / `closedInWeek` 落在周区间；`overdueOpen` 为未闭环且计划日 < 参考日
 - 指标：完成任务、涉及项目、延期节点、本周闭环问题；延期节点另外汇总成跨项目「需关注」
-- 导出：`lib/report.ts` 生成带 BOM 的 UTF-8 CSV（CRLF），Rust 侧 `export_text_file` 直接写文本，不做 JSON 校验
-- 默认「导出 CSV」写入 `<数据目录>/exports/`，不经过系统对话框，避开文件夹权限；「另存为…」失败时自动回退到该目录
-- CSV 五块：概要 + 任务明细 + 关键节点 + 遗留问题 + 项目完成数汇总
+- 导出 Markdown：`lib/weeklyMarkdown.ts` 用 `weeklyData.ts` 生成四章表格；单元格里的 `|` 转义为 `\|`，换行转 `<br>`；状态用 emoji 表达颜色
+- 导出 Excel：`lib/weeklyXlsx.ts` 生成单 Sheet 报表，章节用合并单元格横条，表头/状态/进度有独立样式；`xlsx.ts` 的 `buildXlsxGrid` 支持逐单元格样式、横向合并和行高
+- 默认导出位置：`settings.exportDir`（自定义目录）优先，否则 `<数据目录>/exports/`；`另存为…` 可在保存框里选 `.xlsx` 或 `.md`
+- `打开导出位置` 调 Rust `open_path_dir`；导出失败时自动回退到数据目录的 `exports/` 并在 toast 里显示实际路径和打开按钮
+- 旧 CSV 导出已移除，不再生成多块 CSV
 
 ### 6.10 系统列与截止日期自动流转
 
@@ -443,18 +447,15 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - Rust 新增 `export_binary_file(path, Vec<u8>)`，与 `export_text_file` 相同的「原位置不可写 → 自动改存 exports」回退
 - 文件名：`workbench-issues-<项目名>-<YYYY-MM-DD>.xlsx`
 
-### 6.14 复制周报文本
+### 6.14 周报 Markdown / Excel 导出
 
-- `lib/weeklyText.ts` 是纯函数 `weeklyReportText(ws, range, today)`，不依赖 DOM，可直接单测
-- 固定四章：
-  1. 本周完成工作：`report.groups[].tasks`，按项目列出标题和 `outcome`
-  2. 关键进展：`ReportMilestone.weekUpdates`（本周每条更新）+ 本周前后进度差 + 状态 + 交付物
-  3. 遗留问题：先按 `reference` 汇总（总数/闭环率/本周新增/本周闭环/逾期未闭环/平均闭环），再列本周闭环，最后按项目列未闭环问题及其最新进展
-  4. 下一步计划：未完成节点中，`dueDate` 落在下周区间（下周一至下周日）或已经拖期的，带当前进度和缺口
-- 历史周使用 `report.reference`（今天或周日），问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`，不会把现在的结果套到过去
-- 输出为纯文本，用 `一、二、三、四`、`【项目】`、`·` 和缩进排版，不写 Markdown，粘贴到飞书 / 微信不会被当成源码
-- `lib/clipboard.ts` 先试 `navigator.clipboard.writeText`，失败退回临时 `textarea + execCommand('copy')`，兼容 WebView2 的权限限制
-- 周报顶栏新增「复制周报」按钮，复制成功 toast 提示；不产生文件
+- `lib/weeklyData.ts` 把周报聚合为四章数据：任务、关键节点、遗留问题（汇总/本周闭环/未闭环）、下一步计划；Markdown 和 Excel 共用这一份模型
+- `weeklyMarkdown.ts`：四章全部用 Markdown 表格；竖线转义、换行用 `<br>`、状态用 emoji 代替颜色
+- `weeklyXlsx.ts`：单 Sheet，8 列，四章上下排列；章节标题和表头通过 `GridCell.span` 合并单元格，`buildXlsxGrid` 负责生成 mergeCells 和逐单元格样式
+- 历史周统一用 `report.reference`，问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`
+- 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
+- 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
+- 设置页新增「导出位置」和「关于」：作者、版本 0.3.0、发布日期、更新内容
 
 ---
 
@@ -526,8 +527,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.2.0_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.2.0.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.3.0_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.3.0.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -537,7 +538,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（12 个文件 / 106 项） | 排序、日期、智能视图、工时、周期规则、周报、周报文本、系统列、节点、问题、xlsx、store 动作 |
+| 纯逻辑 | vitest（13 个文件 / 105 项） | 排序、日期、智能视图、工时、周期规则、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -550,7 +551,7 @@ npx tauri build                      # exe + NSIS 安装包
 - `selectors`：智能视图过滤与排序
 - `worktime`：8 点截断、午休/晚饭扣除、周末豁免、缺口
 - `repeat`：星期、双周、跨月、补做跳过
-- `report`：周区间、按项目分组、CSV 转义与汇总
+- `report`：周区间、按项目分组、节点/问题聚合
 - `columns`：老数据补角色、幂等、当天/逾期/延期归位、无角色时不移动
 - `store`：拖拽落位、完成归位、周期任务生成、删列迁移、草稿保存、当天到期自动进「进行中」
 
@@ -629,4 +630,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.2.0 · 技术方案 · 2026-11-09*
+*Workbench 0.3.0 · 技术方案 · 2026-11-15*

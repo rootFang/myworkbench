@@ -282,6 +282,10 @@ function normalize(raw: unknown): Workspace | null {
           ? settings.lastSmartView
           : null,
       sidebarCollapsed: Boolean(settings.sidebarCollapsed),
+      exportDir:
+        typeof settings.exportDir === 'string' && settings.exportDir.trim()
+          ? settings.exportDir
+          : null,
     },
   }
 }
@@ -318,6 +322,12 @@ export async function getDataPath(): Promise<string> {
 export async function openDataDir(): Promise<void> {
   if (!isTauri) return
   await invoke('open_data_dir')
+}
+
+/** 打开任意目录（导出位置等）。 */
+export async function openDir(path: string): Promise<void> {
+  if (!isTauri) return
+  await invoke('open_path_dir', { path })
 }
 
 /** 数据目录下的 exports，始终可写，用于避开系统文件夹权限限制。 */

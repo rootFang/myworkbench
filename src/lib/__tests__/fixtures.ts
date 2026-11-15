@@ -86,7 +86,13 @@ export function makeWorkspace(): Workspace {
     tags: [],
     milestones: [],
     issues: [],
-    settings: { theme: 'system', lastProjectId: projectId, lastSmartView: null, sidebarCollapsed: false },
+    settings: {
+      theme: 'system',
+      lastProjectId: projectId,
+      lastSmartView: null,
+      sidebarCollapsed: false,
+      exportDir: null,
+    },
     timesheet: emptyTimesheet(),
   }
 }
