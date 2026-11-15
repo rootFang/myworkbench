@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.3.3 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.3.4 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -360,7 +360,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 ### 6.7 窗口状态与跨机适配
 
 - `window.json` 记录宽高、坐标、是否最大化，并带 `version` 字段
-- 默认窗口 1200×820；`version < 2` 的旧文件不沿用尺寸，让新默认宽度生效一次，之后再恢复用户自己的尺寸
+- 默认窗口 1440×900，启动时按当前屏幕缩放到最多 1440×900 / 至少 960×640；`version < 3` 的旧文件不沿用尺寸，让新默认尺寸生效一次，之后再恢复用户自己的尺寸
 - 看板列改为 `flex: 1 1 0` 自适应（206–380px），四列在默认宽度下刚好铺满，不出现横向裁切
 - 启动时按当前显示器夹紧尺寸；坐标若已出屏则保持居中，避免换显示器后窗口不可见
 - 最小尺寸 960×640，低于此值不恢复
@@ -456,7 +456,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 历史周统一用 `report.reference`，问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.3.3、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.3.4、发布日期、更新内容
 
 ---
 
@@ -528,8 +528,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.3.3_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.3.3.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.3.4_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.3.4.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -631,4 +631,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.3.3 · 技术方案 · 2026-11-15*
+*Workbench 0.3.4 · 技术方案 · 2026-11-15*

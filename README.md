@@ -57,7 +57,7 @@ npm run tauri build
 
 ## 便携版（拷到别的电脑直接用）
 
-把 `dist-portable\Workbench-Portable-0.3.3.zip` 解压到任意目录（U 盘也行），双击 `Workbench.exe` 即可：
+把 `dist-portable\Workbench-Portable-0.3.4.zip` 解压到任意目录（U 盘也行），双击 `Workbench.exe` 即可：
 
 - 数据保存在程序目录的 `workbench-data\`，换电脑连文件夹一起拷走
 - WebView2 缓存也放在 `webview-data\`，不往宿主系统写东西

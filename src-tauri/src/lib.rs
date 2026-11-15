@@ -67,11 +67,20 @@ pub fn run() {
             // 配置式窗口无法指定 WebView2 缓存目录，这里手动创建以便在受限环境回退
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
                 .title("Workbench")
-                .inner_size(1200.0, 820.0)
+                .inner_size(1440.0, 900.0)
                 .min_inner_size(960.0, 640.0)
                 .center()
                 .data_directory(webview_data_dir(app.handle()))
                 .build()?;
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(Some(monitor)) = window.current_monitor() {
+                    let scale = monitor.scale_factor();
+                    let width = (monitor.size().width as f64 / scale - 80.0).clamp(960.0, 1440.0);
+                    let height = (monitor.size().height as f64 / scale - 120.0).clamp(640.0, 900.0);
+                    let _ = window.set_size(tauri::LogicalSize::new(width, height));
+                    let _ = window.center();
+                }
+            }
             window_state::restore(app.handle());
             Ok(())
         })
