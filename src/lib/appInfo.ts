@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.3.2'
+export const APP_VERSION = '0.3.3'
 export const RELEASE_DATE = '2026-11-15'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '周报导出的默认文件名改为该周最后一天（周日）',
   '修复「打开所在位置」把文件路径当文件打开的问题，统一打开文件所在目录，并绕开资源管理器 0xc0000142',
   '修复部分环境下点击「打开目录 / 打开导出位置」报错，改用 Windows ShellExecuteW 打开文件夹',
   '新增项目关键节点：交付物、计划完成日、百分比进度、进展时间线，自动判定延期与临期',

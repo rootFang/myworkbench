@@ -38,6 +38,11 @@ export function weekRange(offset = 0, anchor = new Date()): WeekRange {
   }
 }
 
+/** 周报默认文件名用该周最后一天（周日）。 */
+export function weeklyFileName(range: WeekRange, extension: 'xlsx' | 'md'): string {
+  return `workbench-weekly-${range.end}.${extension}`
+}
+
 function formatDate(date: Date, pattern = 'yyyy年M月d日'): string {
   const year = date.getFullYear()
   const month = date.getMonth() + 1

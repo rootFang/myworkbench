@@ -8,7 +8,7 @@ import {
   getExportDir,
   isTauri,
 } from '../lib/persistence'
-import { weekRange, weeklyReport, type ReportMilestone } from '../lib/report'
+import { weekRange, weeklyFileName, weeklyReport, type ReportMilestone } from '../lib/report'
 import { weeklyReportMarkdown } from '../lib/weeklyMarkdown'
 import { buildWeeklyWorkbook } from '../lib/weeklyXlsx'
 import { useStore } from '../store/workspace'
@@ -91,7 +91,7 @@ export function ReportView() {
       return
     }
     try {
-      const name = `workbench-weekly-${range.start}.${format}`
+      const name = weeklyFileName(range, format)
       const path = target ?? joinPath(await resolveExportDir(), name)
       const result =
         format === 'xlsx'
@@ -109,7 +109,7 @@ export function ReportView() {
       return
     }
     try {
-      let defaultPath = `workbench-weekly-${range.start}.xlsx`
+      let defaultPath = weeklyFileName(range, 'xlsx')
       try {
         defaultPath = joinPath(await resolveExportDir(), defaultPath)
       } catch {

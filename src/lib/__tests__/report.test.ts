@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue, Milestone, Workspace } from '../../types'
 import { makeWorkspace } from './fixtures'
-import { tasksCompletedInRange, weekRange, weeklyReport } from '../report'
+import { tasksCompletedInRange, weekRange, weeklyFileName, weeklyReport } from '../report'
 
 const localISO = (year: number, month: number, day: number, hour = 10): string =>
   new Date(year, month - 1, day, hour, 0, 0).toISOString()
@@ -55,6 +55,12 @@ describe('周报', () => {
     const previous = weekRange(-1, new Date(2026, 10, 11, 12))
     expect(previous.start).toBe('2026-11-02')
     expect(previous.end).toBe('2026-11-08')
+  })
+
+  it('导出文件名使用该周最后一天', () => {
+    const range = weekRange(0, new Date(2026, 10, 11, 12))
+    expect(weeklyFileName(range, 'xlsx')).toBe('workbench-weekly-2026-11-15.xlsx')
+    expect(weeklyFileName(range, 'md')).toBe('workbench-weekly-2026-11-15.md')
   })
 
   it('只统计本周完成的任务', () => {

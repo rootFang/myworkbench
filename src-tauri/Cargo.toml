@@ -1,6 +1,6 @@
 [package]
 name = "workbench"
-version = "0.3.2"
+version = "0.3.3"
 description = "Workbench - 本地待办工作台"
 authors = ["workbench"]
 edition = "2021"

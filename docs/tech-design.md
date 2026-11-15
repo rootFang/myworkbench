@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.3.2 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.3.3 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -395,6 +395,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 导出 Markdown：`lib/weeklyMarkdown.ts` 用 `weeklyData.ts` 生成四章表格；单元格里的 `|` 转义为 `\|`，换行转 `<br>`；状态用 emoji 表达颜色
 - 导出 Excel：`lib/weeklyXlsx.ts` 生成单 Sheet 报表，章节用合并单元格横条，表头/状态/进度有独立样式；`xlsx.ts` 的 `buildXlsxGrid` 支持逐单元格样式、横向合并和行高
 - 默认导出位置：`settings.exportDir`（自定义目录）优先，否则 `<数据目录>/exports/`；`另存为…` 可在保存框里选 `.xlsx` 或 `.md`
+- 默认文件名用该周最后一天（周日）：`workbench-weekly-2026-11-15.xlsx` / `.md`，由 `weeklyFileName(range, ext)` 统一生成
 - `打开导出位置` 调 Rust `open_path_dir`：先 ShellExecuteW；受限环境返回 5 时由前端打开内置「文件位置」面板列出目录，避免启动 explorer/powershell 导致 CMD 闪窗或 0xc0000142；导出失败时自动回退到数据目录的 `exports/` 并在 toast 里显示实际路径和打开按钮
 - 旧 CSV 导出已移除，不再生成多块 CSV
 
@@ -455,7 +456,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 历史周统一用 `report.reference`，问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.3.2、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.3.3、发布日期、更新内容
 
 ---
 
@@ -527,8 +528,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.3.2_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.3.2.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.3.3_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.3.3.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -538,7 +539,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（13 个文件 / 105 项） | 排序、日期、智能视图、工时、周期规则、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
+| 纯逻辑 | vitest（13 个文件 / 106 项） | 排序、日期、智能视图、工时、周期规则、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -630,4 +631,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.3.2 · 技术方案 · 2026-11-15*
+*Workbench 0.3.3 · 技术方案 · 2026-11-15*
