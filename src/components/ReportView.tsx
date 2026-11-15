@@ -1,12 +1,12 @@
 import { save } from '@tauri-apps/plugin-dialog'
 import { format } from 'date-fns'
 import { useState } from 'react'
+import { revealLocation } from '../lib/folders'
 import {
   exportBytesTo,
   exportTextTo,
   getExportDir,
   isTauri,
-  openDir,
 } from '../lib/persistence'
 import { weekRange, weeklyReport, type ReportMilestone } from '../lib/report'
 import { weeklyReportMarkdown } from '../lib/weeklyMarkdown'
@@ -69,20 +69,12 @@ export function ReportView() {
     `${dir}${dir.endsWith('\\') || dir.endsWith('/') ? '' : '\\'}${name}`
 
   const openExportFolder = async () => {
-    try {
-      await openDir(await resolveExportDir())
-    } catch (error) {
-      notify(`打开导出位置失败：${String(error)}`, 'error')
-    }
+    await revealLocation(await resolveExportDir())
   }
 
   const openContainingFolder = async (filePath: string) => {
-    try {
-      // 后端会把文件路径归一成父目录；这样即使走了 fallback，也打开实际文件所在目录。
-      await openDir(filePath)
-    } catch (error) {
-      notify(`打开导出位置失败：${String(error)}`, 'error')
-    }
+    // 后端会把文件路径归一成父目录；系统打开失败时用内置文件列表兜底。
+    await revealLocation(filePath)
   }
 
   const notifyExported = (path: string, fallback: boolean) => {

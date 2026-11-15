@@ -113,6 +113,7 @@ interface WorkspaceStore {
   settingsOpen: boolean
   confirm: ConfirmState | null
   toast: ToastState | null
+  folderView: { path: string; note?: string } | null
 
   hydrate: () => Promise<void>
   notify: (message: string, tone?: ToastState['tone'], action?: ToastAction) => void
@@ -186,6 +187,8 @@ interface WorkspaceStore {
   closeIssueComposer: () => void
   openSettings: () => void
   closeSettings: () => void
+  openFolderView: (path: string, note?: string) => void
+  closeFolderView: () => void
   setTheme: (theme: Theme) => void
   setExportDir: (dir: string | null) => void
   toggleSidebar: () => void
@@ -213,6 +216,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     settingsOpen: false,
     confirm: null,
     toast: null,
+    folderView: null,
 
     notify: (message, tone = 'info', action) => {
       const id = Date.now() + Math.floor(Math.random() * 1000)
@@ -943,6 +947,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     closeIssueComposer: () => set({ issueComposerProjectId: null }),
     openSettings: () => set({ settingsOpen: true }),
     closeSettings: () => set({ settingsOpen: false }),
+    openFolderView: (path, note) => set({ folderView: { path, note } }),
+    closeFolderView: () => set({ folderView: null }),
 
     setTheme: (theme) => {
       const ws = get().ws

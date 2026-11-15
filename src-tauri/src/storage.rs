@@ -300,6 +300,63 @@ pub fn import_workspace(app: AppHandle, path: String) -> Result<String, String> 
     Ok(text)
 }
 
+#[derive(serde::Serialize)]
+pub struct DirEntryInfo {
+    name: String,
+    path: String,
+    is_dir: bool,
+    size: u64,
+    modified: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+pub struct DirListing {
+    path: String,
+    entries: Vec<DirEntryInfo>,
+}
+
+#[tauri::command]
+pub fn list_dir(path: String) -> Result<DirListing, String> {
+    let input = PathBuf::from(&path);
+    let dir = if input.is_file() {
+        input.parent().unwrap_or(&input).to_path_buf()
+    } else {
+        input
+    };
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(&dir).map_err(|e| format!("读取目录失败: {e}"))? {
+        let entry = match entry {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let metadata = match entry.metadata() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        entries.push(DirEntryInfo {
+            name: entry.file_name().to_string_lossy().to_string(),
+            path: entry.path().display().to_string(),
+            is_dir: metadata.is_dir(),
+            size: metadata.len(),
+            modified: metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as u64),
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    entries.truncate(800);
+    Ok(DirListing {
+        path: dir.display().to_string(),
+        entries,
+    })
+}
+
 #[tauri::command]
 pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
     // 始终取数据文件的父目录，避免把 data.json 当成要打开的文件。
@@ -352,36 +409,16 @@ fn open_dir_path(path: &Path) -> Result<(), String> {
             return Ok(());
         }
 
-        // ShellExecuteW 在部分受限环境会返回 5（SE_ERR_ACCESSDENIED）。
-        // 通过 WMI 在资源管理器外壳里创建进程，绕开当前进程 job 对 explorer.exe 的限制。
-        return open_with_wmi(dir);
+        // 受限环境（例如当前进程被放在 job 里）会返回 5；
+        // 不在后端拉起 explorer/powershell，交给前端内置文件列表兜底，避免 CMD 闪窗。
+        return Err(format!(
+            "系统资源管理器不可用（ShellExecuteW 返回 {}）",
+            result.0 as isize
+        ));
     }
     #[cfg(not(windows))]
     {
         let _ = path;
         Ok(())
     }
-}
-
-#[cfg(windows)]
-fn open_with_wmi(dir: &Path) -> Result<(), String> {
-    let path = dir.display().to_string().replace('\'', "''");
-    let script = format!(
-        "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='explorer.exe \"{path}\"'}}"
-    );
-    std::process::Command::new("powershell.exe")
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-WindowStyle",
-            "Hidden",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            &script,
-        ])
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("打开目录失败: {e}"))
 }

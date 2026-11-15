@@ -395,7 +395,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 导出 Markdown：`lib/weeklyMarkdown.ts` 用 `weeklyData.ts` 生成四章表格；单元格里的 `|` 转义为 `\|`，换行转 `<br>`；状态用 emoji 表达颜色
 - 导出 Excel：`lib/weeklyXlsx.ts` 生成单 Sheet 报表，章节用合并单元格横条，表头/状态/进度有独立样式；`xlsx.ts` 的 `buildXlsxGrid` 支持逐单元格样式、横向合并和行高
 - 默认导出位置：`settings.exportDir`（自定义目录）优先，否则 `<数据目录>/exports/`；`另存为…` 可在保存框里选 `.xlsx` 或 `.md`
-- `打开导出位置` 调 Rust `open_path_dir`：先 ShellExecuteW；受限环境返回 5 时通过 WMI `Win32_Process.Create` 在资源管理器外壳中打开，避开 job 导致的 0xc0000142；导出失败时自动回退到数据目录的 `exports/` 并在 toast 里显示实际路径和打开按钮
+- `打开导出位置` 调 Rust `open_path_dir`：先 ShellExecuteW；受限环境返回 5 时由前端打开内置「文件位置」面板列出目录，避免启动 explorer/powershell 导致 CMD 闪窗或 0xc0000142；导出失败时自动回退到数据目录的 `exports/` 并在 toast 里显示实际路径和打开按钮
 - 旧 CSV 导出已移除，不再生成多块 CSV
 
 ### 6.10 系统列与截止日期自动流转

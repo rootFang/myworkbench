@@ -2283,3 +2283,128 @@
 .changelog li + li {
   margin-top: 3px;
 }
+
+.folder-backdrop {
+  z-index: 80;
+}
+
+.folder-dialog {
+  z-index: 81;
+  width: 720px;
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.folder-dialog .dialog-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.folder-dialog .dialog-head h2 {
+  margin-bottom: 3px;
+}
+
+.folder-note {
+  margin: 0;
+  max-width: 580px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.folder-toolbar {
+  display: flex;
+  gap: 6px;
+  padding: 12px 20px 0;
+}
+
+.folder-path {
+  display: block;
+  margin: 10px 20px;
+  padding: 8px 10px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-list {
+  flex: 1;
+  min-height: 220px;
+  overflow: auto;
+  padding: 0 20px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.folder-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 86px 100px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 6px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.folder-row:last-child {
+  border-bottom: none;
+}
+
+.folder-dir {
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.folder-dir:hover {
+  background: var(--fill);
+}
+
+.folder-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-meta {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 48px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.folder-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 20px;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 10.5px;
+}

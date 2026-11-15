@@ -2,14 +2,13 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { useEffect, useState } from 'react'
 import { APP_AUTHOR, APP_VERSION, CHANGELOG, RELEASE_DATE } from '../lib/appInfo'
 import { todayISO } from '../lib/dates'
+import { revealLocation } from '../lib/folders'
 import {
   exportWorkspaceTo,
   getDataPath,
   getExportDir,
   importWorkspaceFrom,
   isTauri,
-  openDataDir,
-  openDir,
 } from '../lib/persistence'
 import { useStore } from '../store/workspace'
 import type { Theme } from '../types'
@@ -62,20 +61,12 @@ export function SettingsDialog() {
   }
 
   const handleOpenDataDir = async () => {
-    try {
-      await openDataDir()
-    } catch (error) {
-      notify(`打开目录失败：${String(error)}`, 'error')
-    }
+    await revealLocation(dataPath)
   }
 
   const handleOpenExportDir = async () => {
     if (!isTauri) return
-    try {
-      await openDir(currentExportDir)
-    } catch (error) {
-      notify(`打开导出位置失败：${String(error)}`, 'error')
-    }
+    await revealLocation(currentExportDir)
   }
 
   const handleExport = async () => {
@@ -181,7 +172,7 @@ export function SettingsDialog() {
               <button
                 type="button"
                 className="btn ghost"
-                disabled={!isTauri}
+                disabled={!isTauri || dataPath === '读取中…'}
                 onClick={() => void handleOpenDataDir()}
               >
                 打开所在位置
@@ -218,7 +209,7 @@ export function SettingsDialog() {
               <button
                 type="button"
                 className="btn ghost"
-                disabled={!isTauri}
+                disabled={!isTauri || defaultExportDir === '读取中…'}
                 onClick={() => void handleOpenExportDir()}
               >
                 打开所在位置

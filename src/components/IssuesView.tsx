@@ -19,7 +19,8 @@ import {
   type IssueDimension,
   type IssueFilters,
 } from '../lib/issues'
-import { exportBytesTo, getExportDir, isTauri, openDir } from '../lib/persistence'
+import { exportBytesTo, getExportDir, isTauri } from '../lib/persistence'
+import { revealLocation } from '../lib/folders'
 import { buildXlsx, type CellValue } from '../lib/xlsx'
 import { useStore } from '../store/workspace'
 import type { Issue, IssuePriority, IssueStatus } from '../types'
@@ -718,7 +719,7 @@ export function IssuesView({ projectId }: { projectId: string }) {
           ? `原位置没有写入权限，Excel 已改存到 ${result.path}`
           : `已导出 ${filtered.length} 条问题到 ${result.path}`,
         'success',
-        { label: '打开导出位置', onClick: () => void openDir(result.path) },
+        { label: '打开导出位置', onClick: () => void revealLocation(result.path) },
       )
     } catch (error) {
       notify(`导出失败：${String(error)}`, 'error')
