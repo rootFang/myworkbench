@@ -212,6 +212,7 @@ function normalizeIssues(raw: unknown): Issue[] {
       id,
       projectId,
       description: asText(data.description, '未命名问题'),
+      module: asText(data.module),
       reporter: asText(data.reporter),
       owner: asText(data.owner),
       priority,

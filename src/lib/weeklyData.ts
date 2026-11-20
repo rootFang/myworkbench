@@ -237,6 +237,12 @@ export function dateLabel(iso: string): string {
   return iso.slice(5).replace('-', '/')
 }
 
+/** 周报里的问标题：有模块时带上模块前缀，保持表格列数不变。 */
+export function issueReportTitle(issue: Issue): string {
+  const module = issue.module.trim()
+  return module ? `【${module}】${issue.description}` : issue.description
+}
+
 export function todayLabel(): string {
   return toISODate(new Date())
 }

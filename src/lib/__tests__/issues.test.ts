@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Issue } from '../../types'
 import {
   EMPTY_ISSUE_FILTERS,
+  ISSUE_MODULE_NONE,
+  ISSUE_MODULE_NONE_LABEL,
   distinctPeople,
   filterIssues,
   groupIssues,
@@ -20,6 +22,7 @@ function issue(patch: Partial<Issue> = {}): Issue {
     id: 'i1',
     projectId: 'p1',
     description: '问题',
+    module: '',
     reporter: '张敏',
     owner: '刘庆国',
     priority: 'mid',
@@ -113,6 +116,29 @@ describe('遗留问题', () => {
     expect(rows.map((row) => row.label)).toEqual(['高', '中', '低'])
     expect(rows.map((row) => row.total)).toEqual([1, 2, 0])
     expect(rows[1].closed).toBe(1)
+  })
+
+  it('模块可以筛选、分组和搜索，空模块归入未指定', () => {
+    const list = [
+      issue({ id: 'a', module: '登录', description: '验证码' }),
+      issue({ id: 'b', module: '支付', description: '回调' }),
+      issue({ id: 'c', module: '', description: '导出' }),
+    ]
+    expect(
+      filterIssues(list, { ...EMPTY_ISSUE_FILTERS, module: '登录' }, TODAY).map((i) => i.id),
+    ).toEqual(['a'])
+    expect(
+      filterIssues(list, { ...EMPTY_ISSUE_FILTERS, module: ISSUE_MODULE_NONE }, TODAY).map(
+        (i) => i.id,
+      ),
+    ).toEqual(['c'])
+    expect(
+      filterIssues(list, { ...EMPTY_ISSUE_FILTERS, search: '支付' }, TODAY).map((i) => i.id),
+    ).toEqual(['b'])
+    const rows = groupIssues(list, 'module', TODAY)
+    expect(rows.map((row) => row.label)).toEqual(
+      expect.arrayContaining(['登录', '支付', ISSUE_MODULE_NONE_LABEL]),
+    )
   })
 
   it('默认排序：逾期未闭环在前，已闭环在后', () => {

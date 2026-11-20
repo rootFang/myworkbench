@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { ISSUE_PRIORITY_LABEL, ISSUE_STATUS_LABEL } from './issues'
-import { dateLabel, buildWeeklyReportData, type WeeklyMilestoneRow, type WeeklyNextRow } from './weeklyData'
+import { dateLabel, buildWeeklyReportData, issueReportTitle, type WeeklyMilestoneRow, type WeeklyNextRow } from './weeklyData'
 import { toISODate, todayISO } from './dates'
 import type { WeekRange } from './report'
 import type { IssueStatus, Workspace } from '../types'
@@ -203,7 +203,7 @@ export function weeklyReportMarkdown(
           ['项目', '问题', '责任人', '闭环日期'],
           data.issues.closedRows.map((row) => [
             row.project.name,
-            row.issue.description,
+            issueReportTitle(row.issue),
             row.issue.owner || '未指定',
             dateLabel(row.closedDay),
           ]),
@@ -221,7 +221,7 @@ export function weeklyReportMarkdown(
           ['项目', '问题', '责任人', '优先级', '闭环情况', '计划完成', '达成', '最新进展'],
           data.issues.openRows.map((row) => [
             row.project.name,
-            row.issue.description,
+            issueReportTitle(row.issue),
             row.issue.owner || '未指定',
             ISSUE_PRIORITY_LABEL[row.issue.priority],
             `${issueStatusEmoji(row.status)} ${ISSUE_STATUS_LABEL[row.status]}`,

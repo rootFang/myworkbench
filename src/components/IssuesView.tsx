@@ -4,8 +4,11 @@ import {
   EMPTY_ISSUE_FILTERS,
   ISSUE_ACHIEVEMENT_LABEL,
   ISSUE_DIMENSION_LABEL,
+  ISSUE_MODULE_NONE,
+  ISSUE_MODULE_NONE_LABEL,
   ISSUE_PRIORITY_LABEL,
   ISSUE_STATUS_LABEL,
+  distinctModules,
   distinctPeople,
   filterIssues,
   groupIssues,
@@ -175,6 +178,7 @@ function IssueComposer({ projectId }: { projectId: string }) {
   const closeComposer = useStore((s) => s.closeIssueComposer)
   const notify = useStore((s) => s.notify)
   const [description, setDescription] = useState('')
+  const [module, setModule] = useState('')
   const [reporter, setReporter] = useState('')
   const [owner, setOwner] = useState('')
   const [priority, setPriority] = useState<IssuePriority>('mid')
@@ -194,6 +198,7 @@ function IssueComposer({ projectId }: { projectId: string }) {
     }
     const id = addIssue(projectId, {
       description,
+      module,
       reporter,
       owner,
       priority,
@@ -224,6 +229,18 @@ function IssueComposer({ projectId }: { projectId: string }) {
       </div>
 
       <div className="iv-form-grid">
+        <div>
+          <label className="field-label" htmlFor="issue-module">
+            模块
+          </label>
+          <input
+            id="issue-module"
+            type="text"
+            value={module}
+            placeholder="例如：登录 / 支付"
+            onChange={(event) => setModule(event.target.value)}
+          />
+        </div>
         <div>
           <label className="field-label" htmlFor="issue-reporter">
             提出人
@@ -312,12 +329,14 @@ function IssueComposer({ projectId }: { projectId: string }) {
 function IssueDetail({ issue }: { issue: Issue }) {
   const updateIssue = useStore((s) => s.updateIssue)
   const logProgress = useStore((s) => s.logIssueProgress)
+  const editUpdate = useStore((s) => s.updateIssueUpdate)
   const deleteIssue = useStore((s) => s.deleteIssue)
   const askConfirm = useStore((s) => s.askConfirm)
   const notify = useStore((s) => s.notify)
 
   const [editing, setEditing] = useState(false)
   const [description, setDescription] = useState(issue.description)
+  const [module, setModule] = useState(issue.module)
   const [reporter, setReporter] = useState(issue.reporter)
   const [owner, setOwner] = useState(issue.owner)
   const [priority, setPriority] = useState<IssuePriority>(issue.priority)
@@ -331,9 +350,16 @@ function IssueDetail({ issue }: { issue: Issue }) {
   )
   const [error, setError] = useState<string | null>(null)
 
+  const [editingUpdateId, setEditingUpdateId] = useState<string | null>(null)
+  const [editNote, setEditNote] = useState('')
+  const [editStatus, setEditStatus] = useState<IssueStatus>('doing')
+  const [editDate, setEditDate] = useState(todayISO())
+  const [editError, setEditError] = useState<string | null>(null)
+
   useEffect(() => {
     setEditing(false)
     setDescription(issue.description)
+    setModule(issue.module)
     setReporter(issue.reporter)
     setOwner(issue.owner)
     setPriority(issue.priority)
@@ -343,6 +369,8 @@ function IssueDetail({ issue }: { issue: Issue }) {
     setPlanDate(issue.dueDate)
     setClosedDate(issue.closedAt ? toISODate(new Date(issue.closedAt)) : todayISO())
     setError(null)
+    setEditingUpdateId(null)
+    setEditError(null)
     // 只在切换问题时重置
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issue.id])
@@ -352,6 +380,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
 
   const startEdit = () => {
     setDescription(issue.description)
+    setModule(issue.module)
     setReporter(issue.reporter)
     setOwner(issue.owner)
     setPriority(issue.priority)
@@ -369,7 +398,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
       setError('请选择计划完成日期')
       return
     }
-    updateIssue(issue.id, { description, reporter, owner, priority, dueDate })
+    updateIssue(issue.id, { description, module, reporter, owner, priority, dueDate })
     notify('问题信息已更新', 'success')
     setEditing(false)
     setError(null)
@@ -400,6 +429,43 @@ function IssueDetail({ issue }: { issue: Issue }) {
     notify(status === 'closed' ? '问题已闭环' : '进展已更新', 'success')
   }
 
+  const startEditUpdate = (update: Issue['updates'][number]) => {
+    setEditingUpdateId(update.id)
+    setEditNote(update.note)
+    setEditStatus(update.status)
+    setEditDate(toISODate(new Date(update.at)))
+    setEditError(null)
+  }
+
+  const cancelEditUpdate = () => {
+    setEditingUpdateId(null)
+    setEditError(null)
+  }
+
+  const saveUpdateEdit = () => {
+    if (!editingUpdateId) return
+    if (!editNote.trim()) {
+      setEditError('进展内容不能为空')
+      return
+    }
+    if (!editDate) {
+      setEditError('请选择日期')
+      return
+    }
+    const ok = editUpdate(issue.id, editingUpdateId, {
+      note: editNote,
+      status: editStatus,
+      date: editDate,
+    })
+    if (!ok) {
+      setEditError('保存失败，请重试')
+      return
+    }
+    notify('进展记录已修改', 'success')
+    setEditingUpdateId(null)
+    setEditError(null)
+  }
+
   const remove = () => {
     askConfirm({
       title: '删除遗留问题？',
@@ -426,6 +492,18 @@ function IssueDetail({ issue }: { issue: Issue }) {
               />
             </div>
             <div className="iv-form-grid">
+              <div>
+                <label className="field-label" htmlFor={`module-${issue.id}`}>
+                  模块
+                </label>
+                <input
+                  id={`module-${issue.id}`}
+                  type="text"
+                  value={module}
+                  placeholder="例如：登录 / 支付"
+                  onChange={(event) => setModule(event.target.value)}
+                />
+              </div>
               <div>
                 <label className="field-label" htmlFor={`rep-${issue.id}`}>
                   提出人
@@ -493,6 +571,9 @@ function IssueDetail({ issue }: { issue: Issue }) {
             </p>
             <div className="iv-meta">
               <span>
+                模块 <b>{issue.module || '未指定'}</b>
+              </span>
+              <span>
                 提出人 <b>{issue.reporter || '—'}</b>
               </span>
               <span>
@@ -514,15 +595,78 @@ function IssueDetail({ issue }: { issue: Issue }) {
             {issue.updates.length === 0 && (
               <p className="node-empty-note">还没有进展记录，下面写第一条。</p>
             )}
-            {issue.updates.map((update, index) => (
-              <div
-                key={update.id}
-                className={`iv-upd${index === issue.updates.length - 1 ? ' now' : ''}`}
-              >
-                <span className="date">{md(toISODate(new Date(update.at)))}</span>
-                <p>{update.note}</p>
-              </div>
-            ))}
+            {issue.updates.map((update, index) => {
+              const editingUpdate = editingUpdateId === update.id
+              return (
+                <div
+                  key={update.id}
+                  className={`iv-upd${index === issue.updates.length - 1 ? ' now' : ''}`}
+                >
+                  <span className="date">
+                    {editingUpdate ? md(editDate) : md(toISODate(new Date(update.at)))}
+                  </span>
+                  <div className="iv-upd-body">
+                    {editingUpdate ? (
+                      <div className="iv-upd-edit">
+                        <textarea
+                          autoFocus
+                          value={editNote}
+                          aria-label="修改进展内容"
+                          onChange={(event) => {
+                            setEditNote(event.target.value)
+                            setEditError(null)
+                          }}
+                        />
+                        <div className="iv-upd-edit-row">
+                          <div className="segmented">
+                            {(['open', 'doing', 'closed'] as IssueStatus[]).map((item) => (
+                              <button
+                                key={item}
+                                type="button"
+                                className={editStatus === item ? 'on' : ''}
+                                onClick={() => setEditStatus(item)}
+                              >
+                                {ISSUE_STATUS_LABEL[item]}
+                              </button>
+                            ))}
+                          </div>
+                          <input
+                            type="date"
+                            value={editDate}
+                            aria-label="修改进展日期"
+                            onChange={(event) => {
+                              setEditDate(event.target.value)
+                              setEditError(null)
+                            }}
+                          />
+                        </div>
+                        <div className="iv-upd-edit-foot">
+                          <span className="upd-edit-hint">保存后按最后一条记录刷新状态</span>
+                          <button type="button" className="btn ghost" onClick={cancelEditUpdate}>
+                            取消
+                          </button>
+                          <button type="button" className="btn primary" onClick={saveUpdateEdit}>
+                            保存
+                          </button>
+                        </div>
+                        {editError && <span className="upd-edit-error">{editError}</span>}
+                      </div>
+                    ) : (
+                      <>
+                        <p>{update.note}</p>
+                        <button
+                          type="button"
+                          className="iv-upd-edit-btn"
+                          onClick={() => startEditUpdate(update)}
+                        >
+                          编辑
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </>
         )}
       </div>
@@ -618,6 +762,10 @@ export function IssuesView({ projectId }: { projectId: string }) {
 
   const ownerOptions = distinctPeople(all, 'owner').map((name) => ({ value: name, label: name }))
   const reporterOptions = distinctPeople(all, 'reporter').map((name) => ({ value: name, label: name }))
+  const moduleOptions = distinctModules(all).map((name) => ({ value: name, label: name }))
+  if (all.some((issue) => !issue.module.trim())) {
+    moduleOptions.push({ value: ISSUE_MODULE_NONE, label: ISSUE_MODULE_NONE_LABEL })
+  }
 
   const patchFilters = (patch: Partial<IssueFilters>) =>
     setFilters((current) => ({ ...current, ...patch }))
@@ -626,6 +774,8 @@ export function IssuesView({ projectId }: { projectId: string }) {
     if (dimension === 'owner') patchFilters({ owner: filters.owner === key ? null : key })
     else if (dimension === 'reporter')
       patchFilters({ reporter: filters.reporter === key ? null : key })
+    else if (dimension === 'module')
+      patchFilters({ module: filters.module === key ? null : key })
     else if (dimension === 'priority')
       patchFilters({ priority: filters.priority === key ? null : (key as IssuePriority) })
     else if (dimension === 'status')
@@ -651,6 +801,7 @@ export function IssuesView({ projectId }: { projectId: string }) {
       const rows: CellValue[][] = [
         [
           '问题描述',
+          '模块',
           '提出人',
           '责任人',
           '优先级',
@@ -663,6 +814,7 @@ export function IssuesView({ projectId }: { projectId: string }) {
         ],
         ...filtered.map((issue) => [
           issue.description,
+          issue.module,
           issue.reporter,
           issue.owner,
           ISSUE_PRIORITY_LABEL[issue.priority],
@@ -685,7 +837,14 @@ export function IssuesView({ projectId }: { projectId: string }) {
         ['平均闭环天数', stats.avgDays],
       ]
 
-      const dimensions: IssueDimension[] = ['owner', 'reporter', 'priority', 'status', 'achievement']
+      const dimensions: IssueDimension[] = [
+        'owner',
+        'reporter',
+        'module',
+        'priority',
+        'status',
+        'achievement',
+      ]
       for (const dim of dimensions) {
         statsRows.push([])
         statsRows.push([`按${ISSUE_DIMENSION_LABEL[dim]}`, '总数', '已闭环', '未闭环', '未闭环占比'])
@@ -704,7 +863,7 @@ export function IssuesView({ projectId }: { projectId: string }) {
         {
           name: '遗留问题',
           rows,
-          widths: [42, 12, 12, 8, 42, 10, 14, 10, 12, 12],
+          widths: [42, 14, 12, 12, 8, 42, 10, 14, 10, 12, 12],
         },
         { name: '统计', rows: statsRows, widths: [18, 10, 10, 10, 12] },
       ])
@@ -852,6 +1011,12 @@ export function IssuesView({ projectId }: { projectId: string }) {
           onChange={(value) => patchFilters({ reporter: value })}
         />
         <FilterMenu
+          label="模块"
+          value={filters.module}
+          options={moduleOptions}
+          onChange={(value) => patchFilters({ module: value })}
+        />
+        <FilterMenu
           label="优先级"
           value={filters.priority}
           options={(['high', 'mid', 'low'] as IssuePriority[]).map((item) => ({
@@ -897,6 +1062,7 @@ export function IssuesView({ projectId }: { projectId: string }) {
       <div className="iv-table">
         <div className="iv-thead">
           <span>问题描述</span>
+          <span>模块</span>
           <span>提出人</span>
           <span>责任人</span>
           <span>优先级</span>
@@ -928,6 +1094,9 @@ export function IssuesView({ projectId }: { projectId: string }) {
               >
                 <div className="iv-desc" title={issue.description}>
                   {issue.description}
+                </div>
+                <div className="iv-module" title={issue.module || '未指定'}>
+                  {issue.module || '—'}
                 </div>
                 <div className="iv-person">{issue.reporter || '—'}</div>
                 <div className="iv-person">{issue.owner || '—'}</div>

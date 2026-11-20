@@ -115,6 +115,8 @@ export interface Issue {
   id: string
   projectId: string
   description: string
+  /** 所属模块（自由输入），用于按功能域归类 */
+  module: string
   /** 提出人（自由输入） */
   reporter: string
   /** 责任人（自由输入） */

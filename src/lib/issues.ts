@@ -20,14 +20,26 @@ export const ISSUE_ACHIEVEMENT_LABEL: Record<IssueAchievement, string> = {
   late: '逾期',
 }
 
-export type IssueDimension = 'owner' | 'reporter' | 'priority' | 'status' | 'achievement'
+export type IssueDimension = 'owner' | 'reporter' | 'module' | 'priority' | 'status' | 'achievement'
 
 export const ISSUE_DIMENSION_LABEL: Record<IssueDimension, string> = {
   owner: '责任人',
   reporter: '提出人',
+  module: '模块',
   priority: '优先级',
   status: '闭环',
   achievement: '达成',
+}
+
+/** 筛选/统计里代表「没有填写模块」的键，避免和空字符串混淆。 */
+export const ISSUE_MODULE_NONE = '__none__'
+export const ISSUE_MODULE_NONE_LABEL = '未指定'
+
+export function issueModuleMatches(issue: Issue, module: string | null): boolean {
+  if (!module) return true
+  const value = issue.module.trim()
+  if (module === ISSUE_MODULE_NONE) return !value
+  return value === module
 }
 
 /** 达成状况：未闭环看今天，已闭环看闭环日；超过计划完成日即逾期。 */
@@ -123,6 +135,7 @@ export function sortIssues(list: Issue[], today = todayISO()): Issue[] {
 export interface IssueFilters {
   owner: string | null
   reporter: string | null
+  module: string | null
   priority: IssuePriority | null
   status: IssueStatus | null
   achievement: IssueAchievement | null
@@ -132,6 +145,7 @@ export interface IssueFilters {
 export const EMPTY_ISSUE_FILTERS: IssueFilters = {
   owner: null,
   reporter: null,
+  module: null,
   priority: null,
   status: null,
   achievement: null,
@@ -142,6 +156,7 @@ export function hasActiveIssueFilters(filters: IssueFilters): boolean {
   return Boolean(
     filters.owner ||
       filters.reporter ||
+      filters.module ||
       filters.priority ||
       filters.status ||
       filters.achievement ||
@@ -158,12 +173,14 @@ export function filterIssues(
   return list.filter((issue) => {
     if (filters.owner && issue.owner !== filters.owner) return false
     if (filters.reporter && issue.reporter !== filters.reporter) return false
+    if (!issueModuleMatches(issue, filters.module)) return false
     if (filters.priority && issue.priority !== filters.priority) return false
     if (filters.status && issue.status !== filters.status) return false
     if (filters.achievement && issueAchievement(issue, today) !== filters.achievement) return false
     if (!search) return true
     const text = [
       issue.description,
+      issue.module,
       issue.owner,
       issue.reporter,
       issue.resolution,
@@ -250,6 +267,17 @@ export function groupIssues(
     for (const [name] of [...names.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
       push(name, name)
     }
+  } else if (dimension === 'module') {
+    const modules = new Map<string, number>()
+    for (const issue of list) {
+      const name = issue.module.trim() || ISSUE_MODULE_NONE
+      modules.set(name, (modules.get(name) ?? 0) + 1)
+    }
+    for (const [name] of [...modules.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    )) {
+      push(name, name === ISSUE_MODULE_NONE ? ISSUE_MODULE_NONE_LABEL : name)
+    }
   } else if (dimension === 'priority') {
     for (const key of ['high', 'mid', 'low'] as IssuePriority[]) {
       push(key, ISSUE_PRIORITY_LABEL[key])
@@ -264,6 +292,7 @@ export function groupIssues(
     const bucket = list.filter((issue) => {
       if (dimension === 'owner') return issue.owner === key
       if (dimension === 'reporter') return issue.reporter === key
+      if (dimension === 'module') return issueModuleMatches(issue, key)
       if (dimension === 'priority') return issue.priority === key
       if (dimension === 'status') return issue.status === key
       return issueAchievement(issue, today) === key
@@ -287,4 +316,13 @@ export function distinctPeople(list: Issue[], field: 'owner' | 'reporter'): stri
     if (name) names.add(name)
   }
   return [...names].sort((a, b) => a.localeCompare(b))
+}
+
+export function distinctModules(list: Issue[]): string[] {
+  const modules = new Set<string>()
+  for (const issue of list) {
+    const name = issue.module.trim()
+    if (name) modules.add(name)
+  }
+  return [...modules].sort((a, b) => a.localeCompare(b))
 }

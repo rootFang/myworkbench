@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWorkspace } from '../../lib/__tests__/fixtures'
-import { todayISO } from '../../lib/dates'
+import { todayISO, toISODate } from '../../lib/dates'
 import { materializeRecurring, projectedOccurrences } from '../../lib/recurrence'
 import { useStore } from '../workspace'
 
@@ -98,6 +98,15 @@ describe('workspace store', () => {
     const id = state().addTask('c1', '定时任务', '2026-11-09', '14:00')
     expect(task(id as string)?.dueDate).toBe('2026-11-09')
     expect(task(id as string)?.dueTime).toBe('14:00')
+  })
+
+  it('新增任务可带优先级和备注', () => {
+    const id = state().addTask('c1', '带备注任务', null, null, {
+      priority: 3,
+      notes: '  先确认统计口径  ',
+    }) as string
+    expect(task(id)?.priority).toBe(3)
+    expect(task(id)?.notes).toBe('先确认统计口径')
   })
 
   it('空标题不创建任务', () => {
@@ -222,9 +231,54 @@ describe('workspace store', () => {
     expect(milestone?.progress).toBe(50)
   })
 
+  it('可以修改节点已有的进展记录，当前进度跟随最后一条', () => {
+    const id = state().addMilestone('p1', {
+      title: '节点',
+      deliverable: '',
+      dueDate: '2026-11-20',
+    }) as string
+    state().logMilestoneProgress(id, '初稿', 40)
+    state().logMilestoneProgress(id, '联调', 60)
+    const target = state()
+      .ws.milestones.find((m) => m.id === id)
+      ?.updates.find((update) => update.content === '初稿')
+    expect(target).toBeTruthy()
+
+    const ok = state().updateMilestoneUpdate(id, target!.id, {
+      content: '  初稿完成  ',
+      progress: 70,
+      date: '2026-11-18',
+    })
+    expect(ok).toBe(true)
+    const milestone = state().ws.milestones.find((m) => m.id === id)
+    const edited = milestone?.updates.find((update) => update.id === target!.id)
+    expect(edited?.content).toBe('初稿完成')
+    expect(edited?.progress).toBe(70)
+    expect(edited?.at.slice(0, 10)).toBe('2026-11-18')
+    // 最后一条是 60%，改历史记录不会把当前进度改成 70%
+    expect(milestone?.progress).toBe(60)
+    expect(milestone?.updates).toHaveLength(2)
+  })
+
+  it('把最后一条节点进展改到 100% 会标记完成', () => {
+    const id = state().addMilestone('p1', {
+      title: '节点',
+      deliverable: '',
+      dueDate: '2026-11-20',
+    }) as string
+    state().logMilestoneProgress(id, '完成', 60)
+    const updateId = state().ws.milestones.find((m) => m.id === id)!.updates[0].id
+    state().updateMilestoneUpdate(id, updateId, { progress: 100 })
+    const milestone = state().ws.milestones.find((m) => m.id === id)
+    expect(milestone?.progress).toBe(100)
+    expect(milestone?.completedAt).not.toBeNull()
+    expect(toISODate(new Date(milestone!.completedAt!))).toBe(todayISO())
+  })
+
   it('记录问题与闭环，闭环时写入处理结果和时间', () => {
     const id = state().addIssue('p1', {
       description: '导出乱码',
+      module: '导出',
       reporter: '张敏',
       owner: '刘庆国',
       priority: 'high',
@@ -233,6 +287,7 @@ describe('workspace store', () => {
     }) as string
     let issue = state().ws.issues.find((item) => item.id === id)
     expect(issue?.status).toBe('open')
+    expect(issue?.module).toBe('导出')
     expect(issue?.updates).toHaveLength(1)
 
     expect(state().logIssueProgress(id, { note: '已修复并验证', status: 'closed' })).toBe(true)
@@ -246,6 +301,59 @@ describe('workspace store', () => {
     issue = state().ws.issues.find((item) => item.id === id)
     expect(issue?.status).toBe('doing')
     expect(issue?.closedAt).toBeNull()
+  })
+
+  it('可以修改问题已有的进展记录，状态按最后一条刷新', () => {
+    const id = state().addIssue('p1', {
+      description: '登录白屏',
+      module: '登录',
+      reporter: '张敏',
+      owner: '陈晨',
+      priority: 'mid',
+      dueDate: '2026-11-20',
+      note: '已复现',
+    }) as string
+    const updateId = state().ws.issues.find((item) => item.id === id)!.updates[0].id
+
+    expect(
+      state().updateIssueUpdate(id, updateId, {
+        note: '  已复现并定位到缓存  ',
+        status: 'doing',
+        date: '2026-11-18',
+      }),
+    ).toBe(true)
+    let issue = state().ws.issues.find((item) => item.id === id)
+    expect(issue?.updates[0].note).toBe('已复现并定位到缓存')
+    expect(issue?.updates[0].status).toBe('doing')
+    expect(issue?.updates[0].at.slice(0, 10)).toBe('2026-11-18')
+    expect(issue?.status).toBe('doing')
+    expect(issue?.closedAt).toBeNull()
+
+    state().logIssueProgress(id, { note: '修复完成', status: 'closed' })
+    issue = state().ws.issues.find((item) => item.id === id)
+    const closedUpdate = issue!.updates.at(-1)!
+    state().updateIssueUpdate(id, closedUpdate.id, {
+      note: '缓存清理后恢复',
+      status: 'closed',
+      date: '2026-11-19',
+    })
+    issue = state().ws.issues.find((item) => item.id === id)
+    expect(issue?.status).toBe('closed')
+    expect(issue?.resolution).toBe('缓存清理后恢复')
+    expect(issue?.closedAt?.slice(0, 10)).toBe('2026-11-19')
+  })
+
+  it('修改问题所属模块', () => {
+    const id = state().addIssue('p1', {
+      description: '问题',
+      module: '登录',
+      reporter: '张敏',
+      owner: '刘庆国',
+      priority: 'low',
+      dueDate: '2026-11-20',
+    }) as string
+    state().updateIssue(id, { module: '  支付  ' })
+    expect(state().ws.issues.find((item) => item.id === id)?.module).toBe('支付')
   })
 
   it('删除项目会级联删除节点和遗留问题', () => {

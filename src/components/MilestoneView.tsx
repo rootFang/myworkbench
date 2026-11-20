@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
-import { addDaysISO, todayISO } from '../lib/dates'
+import { addDaysISO, toISODate, todayISO } from '../lib/dates'
 import {
   milestoneStatus,
   milestoneSummary,
@@ -177,6 +177,7 @@ function NodeRow({ milestone, expanded, onToggle }: NodeRowProps) {
 function MilestoneDetail({ milestone }: { milestone: Milestone }) {
   const updateMilestone = useStore((s) => s.updateMilestone)
   const logProgress = useStore((s) => s.logMilestoneProgress)
+  const editUpdate = useStore((s) => s.updateMilestoneUpdate)
   const deleteMilestone = useStore((s) => s.deleteMilestone)
   const askConfirm = useStore((s) => s.askConfirm)
   const notify = useStore((s) => s.notify)
@@ -189,6 +190,12 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
   const [progress, setProgress] = useState(milestone.progress)
   const [error, setError] = useState<string | null>(null)
 
+  const [editingUpdateId, setEditingUpdateId] = useState<string | null>(null)
+  const [editContent, setEditContent] = useState('')
+  const [editProgress, setEditProgress] = useState(0)
+  const [editDate, setEditDate] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+
   useEffect(() => {
     setMode('none')
     setTitle(milestone.title)
@@ -197,6 +204,8 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
     setContent('')
     setProgress(milestone.progress)
     setError(null)
+    setEditingUpdateId(null)
+    setEditError(null)
     // 只在切换节点时重置
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [milestone.id])
@@ -240,6 +249,43 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
     setMode('none')
   }
 
+  const startEditUpdate = (update: Milestone['updates'][number]) => {
+    setEditingUpdateId(update.id)
+    setEditContent(update.content)
+    setEditProgress(update.progress)
+    setEditDate(toISODate(new Date(update.at)))
+    setEditError(null)
+  }
+
+  const cancelEditUpdate = () => {
+    setEditingUpdateId(null)
+    setEditError(null)
+  }
+
+  const saveUpdateEdit = () => {
+    if (!editingUpdateId) return
+    if (!editContent.trim()) {
+      setEditError('进展内容不能为空')
+      return
+    }
+    if (!editDate) {
+      setEditError('请选择日期')
+      return
+    }
+    const ok = editUpdate(milestone.id, editingUpdateId, {
+      content: editContent,
+      progress: editProgress,
+      date: editDate,
+    })
+    if (!ok) {
+      setEditError('保存失败，请重试')
+      return
+    }
+    notify('进展记录已修改', 'success')
+    setEditingUpdateId(null)
+    setEditError(null)
+  }
+
   const remove = () => {
     askConfirm({
       title: '删除关键节点？',
@@ -256,7 +302,7 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
   return (
     <div className="node-detail">
       <div className="detail-bar">
-        <span className="detail-label">进度记录 {updates.length} 次</span>
+        <span className="detail-label">进度记录 {updates.length} 次 · 可修改</span>
         <span className="spacer" />
         {mode === 'none' && (
           <>
@@ -380,13 +426,88 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
           {updates.length === 0 && (
             <p className="node-empty-note">还没有进展记录。点「记录进展」写第一条。</p>
           )}
-          {updates.map((update) => (
-            <div key={update.id} className={`upd${update.id === lastUpdateId ? ' now' : ''}`}>
-              <span className="upd-date">{shortDate(update.at)}</span>
-              <span className="upd-pct">{update.progress}%</span>
-              <p>{update.content}</p>
-            </div>
-          ))}
+          {updates.map((update) => {
+            const editing = editingUpdateId === update.id
+            return (
+              <div key={update.id} className={`upd${update.id === lastUpdateId ? ' now' : ''}`}>
+                <span className="upd-date">
+                  {editing ? editDate.slice(5).replace('-', '/') : shortDate(update.at)}
+                </span>
+                <span className="upd-pct">{editing ? editProgress : update.progress}%</span>
+                <div className="upd-body">
+                  {editing ? (
+                    <div className="upd-edit">
+                      <textarea
+                        autoFocus
+                        value={editContent}
+                        aria-label="修改进展内容"
+                        onChange={(event) => {
+                          setEditContent(event.target.value)
+                          setEditError(null)
+                        }}
+                      />
+                      <div className="upd-edit-progress">
+                        <span className="detail-label">进度</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={editProgress}
+                          aria-label="修改进展进度"
+                          onChange={(event) => setEditProgress(Number(event.target.value))}
+                        />
+                        <input
+                          className="record-num"
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={editProgress}
+                          onChange={(event) =>
+                            setEditProgress(
+                              Math.max(0, Math.min(100, Number(event.target.value) || 0)),
+                            )
+                          }
+                        />
+                        <span className="ms-pct">%</span>
+                      </div>
+                      <div className="upd-edit-foot">
+                        <input
+                          className="upd-edit-date"
+                          type="date"
+                          value={editDate}
+                          aria-label="修改进展日期"
+                          onChange={(event) => {
+                            setEditDate(event.target.value)
+                            setEditError(null)
+                          }}
+                        />
+                        <span className="upd-edit-hint">当前进度以最后一条记录为准</span>
+                        <button type="button" className="btn ghost" onClick={cancelEditUpdate}>
+                          取消
+                        </button>
+                        <button type="button" className="btn primary" onClick={saveUpdateEdit}>
+                          保存
+                        </button>
+                      </div>
+                      {editError && <span className="upd-edit-error">{editError}</span>}
+                    </div>
+                  ) : (
+                    <>
+                      <p>{update.content}</p>
+                      <button
+                        type="button"
+                        className="upd-edit-btn"
+                        onClick={() => startEditUpdate(update)}
+                      >
+                        编辑
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

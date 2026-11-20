@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.3.5 · 2026-11-15 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.4.0 · 2026-11-20 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -421,21 +421,23 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
   - 今天 > 计划日 → `late`，天数 = 差值
   - 距计划日 ≤ 7 天 → `soon`
   - 进度 0 → `idle`，否则 `doing`
-- 写动作：`addMilestone` / `updateMilestone` / `logMilestoneProgress` / `deleteMilestone`
+- 写动作：`addMilestone` / `updateMilestone` / `logMilestoneProgress` / `updateMilestoneUpdate` / `deleteMilestone`
   - `logMilestoneProgress` 追加 `{at, progress, content}`，同时更新当前进度和完成时间
+  - `updateMilestoneUpdate` 修改已有快照的内容、进度和日期；按 `at` 重排后，当前进度取最后一条，100% 时补 `completedAt`，降回 100% 以下则清空
   - 进度降到 100% 以下会清空 `completedAt`，即「重新打开」
 - 周报回看：`progressAsOf(m, date)` 取 date 及之前最后一条快照；`milestoneStatusAt(m, date)` 用同一时点推导状态
 - 编辑计划与进度记录都走行内表单，点保存才写 store，不弹模态框
 
 ### 6.12 遗留问题
 
-- 存储：`Issue` 挂在项目下，`updates[]` 存每天的进展和当时状态；`closedAt` / `resolution` 只在闭环时写入
+- 存储：`Issue` 挂在项目下，`module` 是自由文本功能域；`updates[]` 存每天的进展和当时状态；`closedAt` / `resolution` 只在闭环时写入
 - 达成状况（`lib/issues.ts`）：
   - 已闭环：`closedAt` 的本地日期 > `dueDate` → 逾期，否则正常
   - 未闭环：今天 > `dueDate` → 逾期，否则正常
 - 统计：`issueStats()` 计算总数、已闭环、未闭环、逾期未闭环、闭环率（closed / total）、平均闭环天数（闭环日 − 提出日）
-- 分组：`groupIssues(list, dimension)` 支持责任人 / 提出人 / 优先级 / 闭环 / 达成五个维度；责任人、提出人只列出现过的名字，其余固定列出全部选项
-- 筛选：责任人、提出人、优先级、闭环、达成、关键词搜索，全部条件 AND 组合；筛选后表格、饼图、统计同步重算
+- 分组：`groupIssues(list, dimension)` 支持责任人 / 提出人 / 模块 / 优先级 / 闭环 / 达成六个维度；责任人、提出人、模块只列出现过的值，空模块归入「未指定」，其余固定列出全部选项
+- 筛选：责任人、提出人、模块、优先级、闭环、达成、关键词搜索，全部条件 AND 组合；筛选后表格、饼图、统计同步重算
+- 进展修改：`updateIssueUpdate` 改内容、状态和日期后按 `at` 重排；`status` 取最后一条，`closedAt` 取最后一次闭环快照，`resolution` 取最后一条闭环说明
 - 排序：逾期未闭环 → 未闭环 → 已闭环，再按计划日、优先级
 - 饼图：纯 SVG，三段弧 = 已闭环 / 处理中 / 未开始，中心显示闭环率；不引入图表库
 - 侧栏红点：`projectRiskCount()` = 延期节点数 + 逾期未闭环问题数
@@ -446,7 +448,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
   - ZIP：本地文件头 + 中央目录 + EOCD，CRC32 自算；UTF-8 文件名标志
   - 工作表：inline string、表头样式（蓝底白字）、列宽、冻结首行、自动筛选
   - 样式只保留本应用需要的三种 cellXfs
-- 导出内容：Sheet 1「遗留问题」为当前筛选行；Sheet 2「统计」为总览 + 五个维度分组
+- 导出内容：Sheet 1「遗留问题」为当前筛选行（含模块列）；Sheet 2「统计」为总览 + 六个维度分组
 - Rust 新增 `export_binary_file(path, Vec<u8>)`，与 `export_text_file` 相同的「原位置不可写 → 自动改存 exports」回退
 - 文件名：`workbench-issues-<项目名>-<YYYY-MM-DD>.xlsx`
 
@@ -456,9 +458,10 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - `weeklyMarkdown.ts`：四章全部用 Markdown 表格；竖线转义、换行用 `<br>`、状态用 emoji 代替颜色
 - `weeklyXlsx.ts`：单 Sheet，8 列，四章上下排列；章节标题和表头通过 `GridCell.span` 合并单元格，`buildXlsxGrid` 负责生成 mergeCells 和逐单元格样式
 - 历史周统一用 `report.reference`，问题状态/最新进展走 `issueStatusAsOf` / `issueNoteAsOf` / `issueClosedAsOf`
+- 问题标题带模块前缀（`【模块】问题描述`），在保持 8 列布局的同时把模块带进周报
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.3.5、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.4.0、发布日期、更新内容
 
 ---
 
@@ -487,7 +490,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 ### 7.2.1 新建任务：列内表单
 
 - 顶栏 `+` 和列头 `+` 只在列内展开 `TaskComposer`，不弹模态框，也不预写「新任务」占位
-- 字段：名称、截止日期、时间；名称与截止时间都必填，默认截止时间为今天 17:30（已过则明天 17:30）
+- 字段：名称、备注、截止日期、时间、优先级；名称与截止时间都必填，默认截止时间为今天 17:30（已过则明天 17:30），优先级默认「无」
 - 提交后直接 `addTask`，不自动打开抽屉；列表 / 日历视图点顶栏 `+` 会先切回看板
 - 好处：取消不产生脏数据；创建即带 deadline，自动流转有确定输入
 
@@ -530,8 +533,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.3.5_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.3.5.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.4.0_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.4.0.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -633,4 +636,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.3.5 · 技术方案 · 2026-11-15*
+*Workbench 0.4.0 · 技术方案 · 2026-11-20*

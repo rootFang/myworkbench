@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { DEFAULT_DUE_TIME } from '../lib/constants'
 import { addDaysISO, todayISO } from '../lib/dates'
 import { useStore } from '../store/workspace'
+import type { Priority } from '../types'
+import { PriorityPicker } from './fields'
 import { TimePicker } from './TimePicker'
 
 const DEFAULT_TIME = DEFAULT_DUE_TIME
@@ -32,6 +34,8 @@ export function TaskComposer({
   const addTask = useStore((s) => s.addTask)
   const initial = useRef(defaultDue())
   const [title, setTitle] = useState('')
+  const [notes, setNotes] = useState('')
+  const [priority, setPriority] = useState<Priority>(0)
   const [dueDate, setDueDate] = useState(initial.current.date)
   const [dueTime, setDueTime] = useState<string | null>(initial.current.time)
 
@@ -41,7 +45,7 @@ export function TaskComposer({
 
   const submit = () => {
     if (!ready) return
-    const id = addTask(columnId, title, dueDate, dueTime)
+    const id = addTask(columnId, title, dueDate, dueTime, { priority, notes })
     if (!id) return
     onCancel()
   }
@@ -71,6 +75,15 @@ export function TaskComposer({
         onChange={(event) => setTitle(event.target.value)}
       />
 
+      <textarea
+        className="composer-notes"
+        rows={2}
+        placeholder="备注（选填）"
+        aria-label="任务备注"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+      />
+
       <input
         className="composer-date"
         type="date"
@@ -82,6 +95,10 @@ export function TaskComposer({
           if (!next) setDueTime(null)
         }}
       />
+
+      <div className="composer-priority">
+        <PriorityPicker value={priority} onChange={setPriority} />
+      </div>
 
       {!ready && (
         <span className="composer-warn">

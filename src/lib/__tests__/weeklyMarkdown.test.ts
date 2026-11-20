@@ -37,6 +37,7 @@ function workspace(): Workspace {
     id: 'i1',
     projectId: 'p1',
     description: '问题',
+    module: '',
     reporter: '张敏',
     owner: '刘庆国',
     priority: 'high',

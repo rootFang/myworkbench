@@ -18,6 +18,7 @@ import type {
   IssuePriority,
   IssueStatus,
   Milestone,
+  Priority,
   Project,
   RepeatRule,
   SmartView,
@@ -66,6 +67,8 @@ export interface IssueInput {
   owner: string
   priority: IssuePriority
   dueDate: string
+  /** 所属模块，选填 */
+  module?: string
   /** 初始进展，选填 */
   note?: string
   status?: IssueStatus
@@ -77,6 +80,22 @@ export interface IssueProgressInput {
   dueDate?: string
   /** 闭环日期 YYYY-MM-DD；不传用今天 */
   closedDate?: string
+}
+
+/** 修改已有的节点进展记录。 */
+export interface MilestoneUpdatePatch {
+  content?: string
+  progress?: number
+  /** YYYY-MM-DD */
+  date?: string
+}
+
+/** 修改已有的问题进展记录。 */
+export interface IssueUpdatePatch {
+  note?: string
+  status?: IssueStatus
+  /** YYYY-MM-DD */
+  date?: string
 }
 
 const clampProgress = (value: number): number =>
@@ -151,14 +170,22 @@ interface WorkspaceStore {
     patch: Partial<Pick<Milestone, 'title' | 'deliverable' | 'dueDate'>>,
   ) => void
   logMilestoneProgress: (milestoneId: string, content: string, progress: number) => void
+  updateMilestoneUpdate: (
+    milestoneId: string,
+    updateId: string,
+    patch: MilestoneUpdatePatch,
+  ) => boolean
   deleteMilestone: (milestoneId: string) => void
 
   addIssue: (projectId: string, input: IssueInput) => string | null
   updateIssue: (
     issueId: string,
-    patch: Partial<Pick<Issue, 'description' | 'reporter' | 'owner' | 'priority' | 'dueDate'>>,
+    patch: Partial<
+      Pick<Issue, 'description' | 'module' | 'reporter' | 'owner' | 'priority' | 'dueDate'>
+    >,
   ) => void
   logIssueProgress: (issueId: string, input: IssueProgressInput) => boolean
+  updateIssueUpdate: (issueId: string, updateId: string, patch: IssueUpdatePatch) => boolean
   deleteIssue: (issueId: string) => void
 
   addTask: (
@@ -166,7 +193,7 @@ interface WorkspaceStore {
     title: string,
     dueDate?: string | null,
     dueTime?: string | null,
-    extra?: { repeat?: RepeatRule | null },
+    extra?: { repeat?: RepeatRule | null; priority?: Priority; notes?: string },
   ) => string | null
   updateTask: (taskId: string, patch: Partial<Omit<Task, 'id' | 'createdAt'>>) => void
   deleteTask: (taskId: string) => void
@@ -637,6 +664,50 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       })
     },
 
+    updateMilestoneUpdate: (milestoneId, updateId, patch) => {
+      const ws = get().ws
+      const milestone = ws.milestones.find((m) => m.id === milestoneId)
+      if (!milestone) return false
+      if (!milestone.updates.some((update) => update.id === updateId)) return false
+      if (patch.content !== undefined && !patch.content.trim()) return false
+      const now = nowISO()
+      const updates = milestone.updates
+        .map((update) =>
+          update.id === updateId
+            ? {
+                ...update,
+                content: patch.content !== undefined ? patch.content.trim() : update.content,
+                progress:
+                  patch.progress !== undefined ? clampProgress(patch.progress) : update.progress,
+                // 只改内容时保留原来的时刻；改了日期才归一到当天中午
+                at:
+                  patch.date && toISODate(new Date(update.at)) !== patch.date
+                    ? localISOFromDate(patch.date)
+                    : update.at,
+              }
+            : update,
+        )
+        .sort((a, b) => a.at.localeCompare(b.at))
+      // 当前进度始终以最后一条记录为准，改历史记录不会把总进度改乱
+      const last = updates[updates.length - 1]
+      const progress = last ? last.progress : milestone.progress
+      commit({
+        ...ws,
+        milestones: ws.milestones.map((m) =>
+          m.id === milestoneId
+            ? {
+                ...m,
+                updates,
+                progress,
+                completedAt: progress >= 100 ? (last?.at ?? m.completedAt ?? now) : null,
+                updatedAt: now,
+              }
+            : m,
+        ),
+      })
+      return true
+    },
+
     deleteMilestone: (milestoneId) => {
       const ws = get().ws
       commit({ ...ws, milestones: ws.milestones.filter((m) => m.id !== milestoneId) })
@@ -655,6 +726,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         id: uid('i'),
         projectId,
         description,
+        module: input.module?.trim() ?? '',
         reporter: input.reporter.trim(),
         owner: input.owner.trim(),
         priority: input.priority,
@@ -687,6 +759,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
                 ...patch,
                 description:
                   patch.description !== undefined ? patch.description.trim() : issue.description,
+                module: patch.module !== undefined ? patch.module.trim() : issue.module,
                 reporter: patch.reporter !== undefined ? patch.reporter.trim() : issue.reporter,
                 owner: patch.owner !== undefined ? patch.owner.trim() : issue.owner,
                 updatedAt: now,
@@ -731,6 +804,52 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       return true
     },
 
+    updateIssueUpdate: (issueId, updateId, patch) => {
+      const ws = get().ws
+      const issue = ws.issues.find((item) => item.id === issueId)
+      if (!issue) return false
+      if (!issue.updates.some((update) => update.id === updateId)) return false
+      if (patch.note !== undefined && !patch.note.trim()) return false
+      const now = nowISO()
+      const updates = issue.updates
+        .map((update) =>
+          update.id === updateId
+            ? {
+                ...update,
+                note: patch.note !== undefined ? patch.note.trim() : update.note,
+                status: patch.status ?? update.status,
+                // 只改内容时保留原来的时刻；改了日期才归一到当天中午
+                at:
+                  patch.date && toISODate(new Date(update.at)) !== patch.date
+                    ? localISOFromDate(patch.date)
+                    : update.at,
+              }
+            : update,
+        )
+        .sort((a, b) => a.at.localeCompare(b.at))
+      // 问题当前状态跟随最后一条记录；闭环时间取最后一次闭环那条
+      const last = updates[updates.length - 1]
+      const status = last ? last.status : issue.status
+      const closedUpdates = updates.filter((update) => update.status === 'closed')
+      const lastClosed = closedUpdates[closedUpdates.length - 1]
+      commit({
+        ...ws,
+        issues: ws.issues.map((item) =>
+          item.id === issueId
+            ? {
+                ...item,
+                updates,
+                status,
+                closedAt: status === 'closed' && last ? last.at : null,
+                resolution: lastClosed ? lastClosed.note : item.resolution,
+                updatedAt: now,
+              }
+            : item,
+        ),
+      })
+      return true
+    },
+
     deleteIssue: (issueId) => {
       const ws = get().ws
       commit({ ...ws, issues: ws.issues.filter((issue) => issue.id !== issueId) })
@@ -752,10 +871,10 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         projectId: column.projectId,
         columnId,
         title: trimmed,
-        notes: '',
+        notes: extra.notes?.trim() ?? '',
         outcome: '',
         order: nextOrder(ws.tasks.filter((t) => t.columnId === columnId)),
-        priority: 0,
+        priority: extra.priority ?? 0,
         tagIds: [],
         dueDate: finalDueDate,
         dueTime: finalDueDate ? dueTime : null,

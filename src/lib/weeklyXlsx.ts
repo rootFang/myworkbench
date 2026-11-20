@@ -3,7 +3,7 @@ import type { Workspace } from '../types'
 import { toISODate, todayISO } from './dates'
 import { ISSUE_PRIORITY_LABEL, ISSUE_STATUS_LABEL } from './issues'
 import type { WeekRange } from './report'
-import { buildWeeklyReportData, dateLabel, type WeeklyMilestoneRow, type WeeklyNextRow } from './weeklyData'
+import { buildWeeklyReportData, dateLabel, issueReportTitle, type WeeklyMilestoneRow, type WeeklyNextRow } from './weeklyData'
 import {
   buildXlsxGrid,
   XLSX_STYLE as S,
@@ -200,7 +200,7 @@ export function buildWeeklyWorkbook(ws: Workspace, range: WeekRange, today = tod
     add(
       [
         cell(row.project.name),
-        cell(row.issue.description, S.bodyBorder, 2),
+        cell(issueReportTitle(row.issue), S.bodyBorder, 2),
         cell(row.issue.owner || '未指定'),
         cell(dateLabel(row.closedDay)),
         cell(row.resolution.trim() || '—', S.bodyBorder, 3),
@@ -215,7 +215,7 @@ export function buildWeeklyWorkbook(ws: Workspace, range: WeekRange, today = tod
     add(
       [
         cell(row.project.name),
-        cell(row.issue.description),
+        cell(issueReportTitle(row.issue)),
         cell(row.note || '暂无进展'),
         cell(row.issue.owner || '未指定'),
         cell(ISSUE_PRIORITY_LABEL[row.issue.priority]),
