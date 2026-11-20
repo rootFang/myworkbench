@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.4.0'
+export const APP_VERSION = '0.4.1'
 export const RELEASE_DATE = '2026-11-20'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '关键节点和遗留问题的每条进展记录支持删除，删除后自动重算进度、状态和闭环时间',
   '关键节点的进展记录支持修改内容、进度和日期，当前进度按最后一条记录自动计算',
   '遗留问题的进展记录支持修改内容、状态和日期，问题状态与闭环时间自动刷新',
   '遗留问题新增「模块」属性：录入、编辑、筛选、按模块统计，周报和 Excel 导出同步带上模块',

@@ -175,6 +175,7 @@ interface WorkspaceStore {
     updateId: string,
     patch: MilestoneUpdatePatch,
   ) => boolean
+  deleteMilestoneUpdate: (milestoneId: string, updateId: string) => boolean
   deleteMilestone: (milestoneId: string) => void
 
   addIssue: (projectId: string, input: IssueInput) => string | null
@@ -186,6 +187,7 @@ interface WorkspaceStore {
   ) => void
   logIssueProgress: (issueId: string, input: IssueProgressInput) => boolean
   updateIssueUpdate: (issueId: string, updateId: string, patch: IssueUpdatePatch) => boolean
+  deleteIssueUpdate: (issueId: string, updateId: string) => boolean
   deleteIssue: (issueId: string) => void
 
   addTask: (
@@ -708,6 +710,33 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       return true
     },
 
+    deleteMilestoneUpdate: (milestoneId, updateId) => {
+      const ws = get().ws
+      const milestone = ws.milestones.find((m) => m.id === milestoneId)
+      if (!milestone || !milestone.updates.some((update) => update.id === updateId)) return false
+      const now = nowISO()
+      const updates = milestone.updates
+        .filter((update) => update.id !== updateId)
+        .sort((a, b) => a.at.localeCompare(b.at))
+      const last = updates[updates.length - 1]
+      const progress = last?.progress ?? 0
+      commit({
+        ...ws,
+        milestones: ws.milestones.map((m) =>
+          m.id === milestoneId
+            ? {
+                ...m,
+                updates,
+                progress,
+                completedAt: progress >= 100 ? (last?.at ?? now) : null,
+                updatedAt: now,
+              }
+            : m,
+        ),
+      })
+      return true
+    },
+
     deleteMilestone: (milestoneId) => {
       const ws = get().ws
       commit({ ...ws, milestones: ws.milestones.filter((m) => m.id !== milestoneId) })
@@ -842,6 +871,36 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
                 status,
                 closedAt: status === 'closed' && last ? last.at : null,
                 resolution: lastClosed ? lastClosed.note : item.resolution,
+                updatedAt: now,
+              }
+            : item,
+        ),
+      })
+      return true
+    },
+
+    deleteIssueUpdate: (issueId, updateId) => {
+      const ws = get().ws
+      const issue = ws.issues.find((item) => item.id === issueId)
+      if (!issue || !issue.updates.some((update) => update.id === updateId)) return false
+      const now = nowISO()
+      const updates = issue.updates
+        .filter((update) => update.id !== updateId)
+        .sort((a, b) => a.at.localeCompare(b.at))
+      const last = updates[updates.length - 1]
+      const status: IssueStatus = last ? last.status : 'open'
+      const closedUpdates = updates.filter((update) => update.status === 'closed')
+      const lastClosed = closedUpdates[closedUpdates.length - 1]
+      commit({
+        ...ws,
+        issues: ws.issues.map((item) =>
+          item.id === issueId
+            ? {
+                ...item,
+                updates,
+                status,
+                closedAt: status === 'closed' && last ? last.at : null,
+                resolution: lastClosed ? lastClosed.note : '',
                 updatedAt: now,
               }
             : item,

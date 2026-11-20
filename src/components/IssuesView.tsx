@@ -330,6 +330,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
   const updateIssue = useStore((s) => s.updateIssue)
   const logProgress = useStore((s) => s.logIssueProgress)
   const editUpdate = useStore((s) => s.updateIssueUpdate)
+  const deleteUpdate = useStore((s) => s.deleteIssueUpdate)
   const deleteIssue = useStore((s) => s.deleteIssue)
   const askConfirm = useStore((s) => s.askConfirm)
   const notify = useStore((s) => s.notify)
@@ -464,6 +465,19 @@ function IssueDetail({ issue }: { issue: Issue }) {
     notify('进展记录已修改', 'success')
     setEditingUpdateId(null)
     setEditError(null)
+  }
+
+  const removeUpdate = (update: Issue['updates'][number]) => {
+    askConfirm({
+      title: '删除这条进展？',
+      message: `「${update.note}」将从 ${md(toISODate(new Date(update.at)))} 的进展记录中删除，问题状态和闭环时间会按剩下的记录重新计算。`,
+      confirmText: '删除进展',
+      danger: true,
+      onConfirm: () => {
+        if (!deleteUpdate(issue.id, update.id)) return
+        notify('进展记录已删除', 'success')
+      },
+    })
   }
 
   const remove = () => {
@@ -654,13 +668,22 @@ function IssueDetail({ issue }: { issue: Issue }) {
                     ) : (
                       <>
                         <p>{update.note}</p>
-                        <button
-                          type="button"
-                          className="iv-upd-edit-btn"
-                          onClick={() => startEditUpdate(update)}
-                        >
-                          编辑
-                        </button>
+                        <div className="iv-upd-actions">
+                          <button
+                            type="button"
+                            className="iv-upd-edit-btn"
+                            onClick={() => startEditUpdate(update)}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            className="iv-upd-delete-btn"
+                            onClick={() => removeUpdate(update)}
+                          >
+                            删除
+                          </button>
+                        </div>
                       </>
                     )}
                   </div>

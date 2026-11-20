@@ -178,6 +178,7 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
   const updateMilestone = useStore((s) => s.updateMilestone)
   const logProgress = useStore((s) => s.logMilestoneProgress)
   const editUpdate = useStore((s) => s.updateMilestoneUpdate)
+  const deleteUpdate = useStore((s) => s.deleteMilestoneUpdate)
   const deleteMilestone = useStore((s) => s.deleteMilestone)
   const askConfirm = useStore((s) => s.askConfirm)
   const notify = useStore((s) => s.notify)
@@ -284,6 +285,19 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
     notify('进展记录已修改', 'success')
     setEditingUpdateId(null)
     setEditError(null)
+  }
+
+  const removeUpdate = (update: Milestone['updates'][number]) => {
+    askConfirm({
+      title: '删除这条进展？',
+      message: `「${update.content}」将从 ${shortDate(update.at)} 的进展记录中删除，当前进度会按剩下的记录重新计算。`,
+      confirmText: '删除进展',
+      danger: true,
+      onConfirm: () => {
+        if (!deleteUpdate(milestone.id, update.id)) return
+        notify('进展记录已删除', 'success')
+      },
+    })
   }
 
   const remove = () => {
@@ -495,13 +509,22 @@ function MilestoneDetail({ milestone }: { milestone: Milestone }) {
                   ) : (
                     <>
                       <p>{update.content}</p>
-                      <button
-                        type="button"
-                        className="upd-edit-btn"
-                        onClick={() => startEditUpdate(update)}
-                      >
-                        编辑
-                      </button>
+                      <div className="upd-actions">
+                        <button
+                          type="button"
+                          className="upd-edit-btn"
+                          onClick={() => startEditUpdate(update)}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="upd-delete-btn"
+                          onClick={() => removeUpdate(update)}
+                        >
+                          删除
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>

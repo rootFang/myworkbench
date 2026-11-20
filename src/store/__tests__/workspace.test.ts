@@ -275,6 +275,29 @@ describe('workspace store', () => {
     expect(toISODate(new Date(milestone!.completedAt!))).toBe(todayISO())
   })
 
+  it('删除节点进展后按剩下的最后一条重算进度', () => {
+    const id = state().addMilestone('p1', {
+      title: '节点',
+      deliverable: '',
+      dueDate: '2026-11-20',
+    }) as string
+    state().logMilestoneProgress(id, '初稿', 40)
+    state().logMilestoneProgress(id, '联调完成', 100)
+    const updates = state().ws.milestones.find((m) => m.id === id)!.updates
+    const lastId = updates.at(-1)!.id
+
+    expect(state().deleteMilestoneUpdate(id, lastId)).toBe(true)
+    let milestone = state().ws.milestones.find((m) => m.id === id)
+    expect(milestone?.updates).toHaveLength(1)
+    expect(milestone?.progress).toBe(40)
+    expect(milestone?.completedAt).toBeNull()
+
+    expect(state().deleteMilestoneUpdate(id, updates[0].id)).toBe(true)
+    milestone = state().ws.milestones.find((m) => m.id === id)
+    expect(milestone?.updates).toHaveLength(0)
+    expect(milestone?.progress).toBe(0)
+  })
+
   it('记录问题与闭环，闭环时写入处理结果和时间', () => {
     const id = state().addIssue('p1', {
       description: '导出乱码',
@@ -354,6 +377,35 @@ describe('workspace store', () => {
     }) as string
     state().updateIssue(id, { module: '  支付  ' })
     expect(state().ws.issues.find((item) => item.id === id)?.module).toBe('支付')
+  })
+
+  it('删除问题进展后按剩下的记录重算状态和闭环时间', () => {
+    const id = state().addIssue('p1', {
+      description: '登录白屏',
+      module: '登录',
+      reporter: '张敏',
+      owner: '陈晨',
+      priority: 'mid',
+      dueDate: '2026-11-20',
+      note: '已复现',
+    }) as string
+    state().logIssueProgress(id, { note: '修复完成', status: 'closed' })
+    let issue = state().ws.issues.find((item) => item.id === id)!
+    const closedUpdate = issue.updates.at(-1)!
+    expect(issue.status).toBe('closed')
+
+    expect(state().deleteIssueUpdate(id, closedUpdate.id)).toBe(true)
+    issue = state().ws.issues.find((item) => item.id === id)!
+    expect(issue.updates).toHaveLength(1)
+    expect(issue.status).toBe('open')
+    expect(issue.closedAt).toBeNull()
+    expect(issue.resolution).toBe('')
+
+    expect(state().deleteIssueUpdate(id, issue.updates[0].id)).toBe(true)
+    issue = state().ws.issues.find((item) => item.id === id)!
+    expect(issue.updates).toHaveLength(0)
+    expect(issue.status).toBe('open')
+    expect(issue.closedAt).toBeNull()
   })
 
   it('删除项目会级联删除节点和遗留问题', () => {
