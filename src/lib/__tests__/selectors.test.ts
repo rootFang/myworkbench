@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { todayISO } from '../dates'
-import { groupTasks, projectOpenCount, smartCount, smartTasks, sortedColumns } from '../selectors'
+import {
+  groupTasks,
+  projectOpenCount,
+  smartCount,
+  smartTasks,
+  sortedColumns,
+  startedTodayTasks,
+} from '../selectors'
 import { makeWorkspace } from './fixtures'
 
 describe('selectors', () => {
@@ -59,5 +66,34 @@ describe('selectors', () => {
     expect(smartCount(ws, 'upcoming')).toBe(1)
     expect(smartCount(ws, 'done')).toBe(1)
     expect(projectOpenCount(ws, 'p1')).toBe(5)
+  })
+
+  it('今天清单包含今天开始的任务，收件箱展示已开始提醒', () => {
+    const today = todayISO()
+    const scheduled = {
+      ...ws,
+      tasks: [
+        ...ws.tasks,
+        {
+          ...ws.tasks[0],
+          id: 't8',
+          title: '下午开始',
+          startDate: today,
+          startTime: '15:00',
+          dueDate: today,
+        },
+      ],
+    }
+    expect(smartTasks(scheduled, 'today').map((t) => t.id)).toContain('t8')
+    expect(smartCount(scheduled, 'today')).toBe(3)
+
+    const started = {
+      ...scheduled,
+      tasks: scheduled.tasks.map((t) =>
+        t.id === 't8' ? { ...t, startedAt: new Date(`${today}T12:00:00`).toISOString() } : t,
+      ),
+    }
+    expect(startedTodayTasks(started).map((t) => t.id)).toEqual(['t8'])
+    expect(smartCount(started, 'inbox')).toBe(2)
   })
 })

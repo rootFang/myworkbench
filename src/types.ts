@@ -52,6 +52,12 @@ export interface Task {
   order: number
   priority: Priority
   tagIds: string[]
+  /** 计划开始日期 YYYY-MM-DD；为空表示旧任务，不参与到点自动流转 */
+  startDate: string | null
+  /** 计划开始时间 HH:mm */
+  startTime: string | null
+  /** 实际自动进入「进行中」的时间（ISO），用于收件箱提醒 */
+  startedAt: string | null
   dueDate: string | null // YYYY-MM-DD（本地日期）
   dueTime: string | null // HH:mm，可空；为空表示当天内不限时间
   createdAt: string

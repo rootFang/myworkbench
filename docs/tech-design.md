@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.4.1 · 2026-11-20 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.5.0 · 2026-11-20 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -170,6 +170,9 @@ interface Task {
   order: number                       // 列内顺序，步长 1024
   priority: 0 | 1 | 2 | 3             // 无/低/中/高
   tagIds: string[]
+  startDate: string | null            // 计划开始日 YYYY-MM-DD
+  startTime: string | null            // 计划开始时间 HH:mm
+  startedAt: string | null            // 实际自动进入进行中的时间（ISO），用于收件箱提醒
   dueDate: string | null              // YYYY-MM-DD（本地日期）
   dueTime: string | null              // HH:mm，可空
   createdAt: string
@@ -401,16 +404,19 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - `打开导出位置` 调 Rust `open_path_dir`：先 ShellExecuteW；受限环境返回 5 时由前端打开内置「文件位置」面板列出目录，避免启动 explorer/powershell 导致 CMD 闪窗或 0xc0000142；导出失败时自动回退到数据目录的 `exports/` 并在 toast 里显示实际路径和打开按钮
 - 旧 CSV 导出已移除，不再生成多块 CSV
 
-### 6.10 系统列与截止日期自动流转
+### 6.10 系统列、开始时间与截止日期自动流转
 
 - `ensureColumns()`：每个项目保证有 `todo` / `doing` / `overdue` / `done` 四个系统角色；老数据按原列顺序认领角色，缺少的列插到「已完成」前，最后统一重排 `order`
 - `syncDueColumns(ws, today)`：纯函数，只处理未完成任务
   - `dueDate < today` → 「逾期任务」
-  - `dueDate === today` 且当前在「待办」→ 「进行中」
+  - `dueDate === today` 且当前在「待办」、且没有开始时间 → 「进行中」
   - 日期改到未来或清空，且当前在「逾期任务」→ 回到「待办」
   - 移动时追加到目标列末尾（`max(order) + 1024`）
-- 触发点：启动、跨天、窗口重新聚焦、新建/修改任务、取消完成。手动拖拽**不**触发自动流转，允许用户临时覆盖
-- 自动新增逾期时 `syncRecurrence()` 弹 toast；收件箱用 `overdueTasks()` 渲染顶部提示条，点任务名直接打开详情
+- `syncStartedColumns(ws, now)`：纯函数，待办列中 `startDate + startTime <= now` 的未完成任务 → 「进行中」，写入 `startedAt`
+  - 已记录 `startedAt` 的任务不再重复触发；改开始时间会清空 `startedAt`，允许重新提醒
+  - 有开始时间的任务不会被截止日期的「到期当天进进行中」提前推进
+- 触发点：启动、跨天、窗口重新聚焦、每 20 秒轮询、新建/修改任务、取消完成。手动拖拽**不**触发自动流转，允许用户临时覆盖
+- 自动新增逾期时 `syncRecurrence()` 弹 toast；收件箱用 `overdueTasks()` 渲染逾期提示条，用 `startedTodayTasks()` 渲染「今天已开始」提醒条
 - 系统列可改名、不可删除（UI 隐藏「删除列」），避免自动流转失去落点；自定义列不参与流转
 
 ### 6.11 关键节点
@@ -463,7 +469,16 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 问题标题带模块前缀（`【模块】问题描述`），在保持 8 列布局的同时把模块带进周报
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.4.1、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.5.0、发布日期、更新内容
+
+### 6.15 日视图与工作时段
+
+- `lib/schedule.ts` 统一任务时间区间：有开始时间按开始时间，旧任务按截止时间折算；同一天截止早于开始时视为跨到第二天
+- `buildDayBlocks(tasks, date)` 把任务裁到当天 08:00–18:00：跨天任务在中间的每一天占满工作时段，开始/结束当天只显示实际重叠部分
+- 重叠任务按贪心列分配并排显示；`startMin` / `endMin` 是距 08:00 的分钟数，前端按百分比定位
+- `CalendarView` 增加「月 / 日」切换；月视图保留 42 格，日视图按小时轴渲染；点日期数字可进入当天日视图
+- 「今天」视图用 `isTaskActiveOn()`：截止日 ≤ 今天，或已经开始且截止日不早于今天，跨天任务每天都会出现
+- `startedTodayTasks()` 按 `startedAt` 的本地日期筛出今天已开始且未完成的任务，供收件箱提醒条使用
 
 ---
 
@@ -492,8 +507,9 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 ### 7.2.1 新建任务：列内表单
 
 - 顶栏 `+` 和列头 `+` 只在列内展开 `TaskComposer`，不弹模态框，也不预写「新任务」占位
-- 字段：名称、备注、截止日期、时间、优先级；名称与截止时间都必填，默认截止时间为今天 17:30（已过则明天 17:30），优先级默认「无」
-- 提交后直接 `addTask`，不自动打开抽屉；列表 / 日历视图点顶栏 `+` 会先切回看板
+- 字段：名称、备注、开始日期/时间、截止日期/时间、优先级；名称、开始时间和截止时间都必填
+- 默认截止时间为今天 17:30（已过则明天 17:30）；默认开始为截止日 09:00，若已过则取当前时间
+- 提交后直接 `addTask`，到点的任务会立即被 `syncStartedTasks` 移入进行中；列表 / 日历视图点顶栏 `+` 会先切回看板
 - 好处：取消不产生脏数据；创建即带 deadline，自动流转有确定输入
 
 ### 7.3 时间选择器
@@ -535,8 +551,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.4.1_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.4.1.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.5.0_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.5.0.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -638,4 +654,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.4.1 · 技术方案 · 2026-11-20*
+*Workbench 0.5.0 · 技术方案 · 2026-11-20*

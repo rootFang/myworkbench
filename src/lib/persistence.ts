@@ -263,6 +263,9 @@ function normalize(raw: unknown): Workspace | null {
     // 旧数据缺少新字段，这里一次性补齐，避免下游出现 undefined
     tasks: data.tasks.map((task) => ({
       ...task,
+      startDate: task.startDate ?? null,
+      startTime: task.startTime ?? null,
+      startedAt: task.startedAt ?? null,
       dueTime: task.dueTime ?? null,
       outcome: task.outcome ?? '',
       repeat: normalizeRepeat(task.repeat),

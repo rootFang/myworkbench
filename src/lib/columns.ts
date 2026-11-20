@@ -1,5 +1,5 @@
 import type { Column, ColumnRole, Task, Workspace } from '../types'
-import { todayISO } from './dates'
+import { isPastDateTime, todayISO } from './dates'
 import { uid } from './id'
 import { ORDER_STEP, sortByOrder } from './order'
 
@@ -200,7 +200,9 @@ export function syncDueColumns(ws: Workspace, today: string = todayISO()): Works
     } else if (task.dueDate < today) {
       if (role !== 'overdue' && system.overdue) target = system.overdue
     } else if (task.dueDate === today) {
-      if (role === 'todo' && system.doing) target = system.doing
+      // 有开始时间的任务由「到点开始」逻辑负责，避免早上就被截止日期提前推进进行中
+      const hasStart = Boolean(task.startDate && task.startTime)
+      if (!hasStart && role === 'todo' && system.doing) target = system.doing
     } else if (role === 'overdue' && system.todo) {
       target = system.todo
     }
@@ -213,4 +215,49 @@ export function syncDueColumns(ws: Workspace, today: string = todayISO()): Works
   })
 
   return moved === 0 ? ws : { ...ws, tasks }
+}
+
+export interface StartedSyncResult {
+  ws: Workspace
+  started: Task[]
+}
+
+/**
+ * 到点自动开始：待办列里已经到开始时间的任务移到进行中，并记录 startedAt。
+ * 只处理待办 → 进行中；已在自定义列、完成列或逾期列的任务不抢。
+ */
+export function syncStartedColumns(ws: Workspace, now = new Date()): StartedSyncResult {
+  const columnById = new Map(ws.columns.map((c) => [c.id, c]))
+  const systems = new Map<string, Partial<Record<SystemRole, Column>>>()
+  for (const project of ws.projects) systems.set(project.id, systemColumns(ws, project.id))
+
+  const maxOrder = new Map<string, number>()
+  for (const task of ws.tasks) {
+    maxOrder.set(task.columnId, Math.max(maxOrder.get(task.columnId) ?? 0, task.order))
+  }
+
+  const started: Task[] = []
+  const tasks = ws.tasks.map((task) => {
+    if (task.completedAt || task.startedAt) return task
+    if (!task.startDate || !task.startTime) return task
+    if (!isPastDateTime(task.startDate, task.startTime, now)) return task
+    if ((columnById.get(task.columnId)?.role ?? null) !== 'todo') return task
+    const doing = systems.get(task.projectId)?.doing
+    if (!doing) return task
+
+    const order = (maxOrder.get(doing.id) ?? 0) + ORDER_STEP
+    maxOrder.set(doing.id, order)
+    const timestamp = now.toISOString()
+    const next: Task = {
+      ...task,
+      columnId: doing.id,
+      order,
+      startedAt: timestamp,
+      updatedAt: timestamp,
+    }
+    started.push(next)
+    return next
+  })
+
+  return started.length ? { ws: { ...ws, tasks }, started } : { ws, started: [] }
 }

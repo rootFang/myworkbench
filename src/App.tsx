@@ -75,6 +75,7 @@ export default function App() {
   const confirmOpen = useStore((s) => Boolean(s.confirm))
   const hydrate = useStore((s) => s.hydrate)
   const syncRecurrence = useStore((s) => s.syncRecurrence)
+  const syncStartedTasks = useStore((s) => s.syncStartedTasks)
   const closeSettings = useStore((s) => s.closeSettings)
   const closeConfirm = useStore((s) => s.closeConfirm)
 
@@ -82,7 +83,7 @@ export default function App() {
     void hydrate()
   }, [hydrate])
 
-  // 跨天/重新聚焦时，把到期的周期任务补成真实任务
+  // 跨天/重新聚焦时补周期任务；每 20 秒检查一次到点开始的任务
   useEffect(() => {
     let current = todayISO()
     const tick = () => {
@@ -91,14 +92,19 @@ export default function App() {
         current = next
         syncRecurrence()
       }
+      syncStartedTasks()
     }
-    const timer = window.setInterval(tick, 60_000)
-    window.addEventListener('focus', syncRecurrence)
+    const timer = window.setInterval(tick, 20_000)
+    const onFocus = () => {
+      syncRecurrence()
+      syncStartedTasks()
+    }
+    window.addEventListener('focus', onFocus)
     return () => {
       window.clearInterval(timer)
-      window.removeEventListener('focus', syncRecurrence)
+      window.removeEventListener('focus', onFocus)
     }
-  }, [syncRecurrence])
+  }, [syncRecurrence, syncStartedTasks])
 
   // 主题：跟随系统时监听系统变化
   useEffect(() => {

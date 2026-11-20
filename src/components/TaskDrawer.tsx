@@ -29,6 +29,8 @@ function DrawerInner({ taskId }: { taskId: string }) {
   const [notes, setNotes] = useState(task?.notes ?? '')
   const [outcome, setOutcome] = useState(task?.outcome ?? '')
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 0)
+  const [startDate, setStartDate] = useState<string | null>(task?.startDate ?? null)
+  const [startTime, setStartTime] = useState<string | null>(task?.startTime ?? null)
   const [dueDate, setDueDate] = useState<string | null>(task?.dueDate ?? null)
   const [dueTime, setDueTime] = useState<string | null>(task?.dueTime ?? null)
   const [columnId, setColumnId] = useState(task?.columnId ?? '')
@@ -49,6 +51,8 @@ function DrawerInner({ taskId }: { taskId: string }) {
       notes !== task.notes ||
       outcome !== task.outcome ||
       priority !== task.priority ||
+      startDate !== task.startDate ||
+      startTime !== task.startTime ||
       dueDate !== task.dueDate ||
       dueTime !== task.dueTime ||
       columnId !== task.columnId ||
@@ -93,6 +97,8 @@ function DrawerInner({ taskId }: { taskId: string }) {
       notes,
       outcome,
       priority,
+      startDate,
+      startTime: startDate ? (startTime ?? '09:00') : null,
       dueDate,
       dueTime,
       tagIds,
@@ -188,6 +194,21 @@ function DrawerInner({ taskId }: { taskId: string }) {
           </div>
 
           <div className="field">
+            <span className="field-label">开始日期</span>
+            <DateField
+              date={startDate}
+              time={startTime}
+              onChange={(patch) => {
+                if (patch.dueDate !== undefined) {
+                  setStartDate(patch.dueDate)
+                  if (patch.dueDate && !startTime) setStartTime('09:00')
+                }
+                if (patch.dueTime !== undefined) setStartTime(patch.dueTime)
+              }}
+            />
+          </div>
+
+          <div className="field">
             <span className="field-label">截止日期</span>
             <DateField
               date={dueDate}
@@ -254,6 +275,11 @@ function DrawerInner({ taskId }: { taskId: string }) {
 
           <div className="drawer-meta">
             <div>所属项目：{project?.name ?? '—'}</div>
+            {task.startDate && (
+              <div>
+                计划开始：{task.startDate} {task.startTime ?? ''}
+              </div>
+            )}
             <div>创建于 {formatTime(task.createdAt)}</div>
             <div>更新于 {formatTime(task.updatedAt)}</div>
             {task.completedAt && <div>完成于 {formatTime(task.completedAt)}</div>}

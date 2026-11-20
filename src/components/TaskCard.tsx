@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react'
 import { PRIORITY_COLOR } from '../lib/constants'
 import { dueInfo, formatDueFull } from '../lib/dates'
 import { repeatSummary } from '../lib/repeat'
+import { formatStartFull, startText } from '../lib/schedule'
 import { useStore } from '../store/workspace'
 import type { Task, Tag } from '../types'
 import { wasJustDragging } from './dnd/useTaskDnd'
@@ -32,7 +33,7 @@ export function TaskCardView({ task, tags, overlay = false }: ViewProps) {
       <div className="task-main">
         <div className={`task-title${task.completedAt ? ' is-done' : ''}`}>{task.title}</div>
         {task.outcome.trim() && <div className="task-outcome">{task.outcome}</div>}
-        {(taskTags.length > 0 || due || task.repeat) && (
+        {(taskTags.length > 0 || due || task.repeat || task.startDate) && (
           <div className="task-meta">
             {task.repeat && (
               <span className="repeat-chip" title={`重复：${repeatSummary(task.repeat)}`}>
@@ -49,6 +50,11 @@ export function TaskCardView({ task, tags, overlay = false }: ViewProps) {
               </span>
             ))}
             {taskTags.length > 2 && <span className="tag-more">+{taskTags.length - 2}</span>}
+            {task.startDate && (
+              <span className="start-chip" title={formatStartFull(task)}>
+                {startText(task)}
+              </span>
+            )}
             {due && (
               <span className={`due ${due.tone}`} title={formatDueFull(task)}>
                 {due.text}

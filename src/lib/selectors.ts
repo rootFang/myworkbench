@@ -1,8 +1,9 @@
 import type { Column, Project, SmartView, Task, Workspace } from '../types'
-import { addDaysISO, todayISO } from './dates'
+import { addDaysISO, toISODate, todayISO } from './dates'
 import { issueAchievement } from './issues'
 import { milestoneStatus } from './milestones'
 import { sortByOrder } from './order'
+import { isTaskActiveOn } from './schedule'
 
 export function sortedProjects(ws: Workspace): Project[] {
   return sortByOrder(ws.projects)
@@ -51,11 +52,11 @@ export function smartTasks(ws: Workspace, view: SmartView): Task[] {
   switch (view) {
     case 'inbox':
       return ws.tasks
-        .filter((t) => !t.completedAt && !t.dueDate)
+        .filter((t) => !t.completedAt && !t.dueDate && !t.startDate)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     case 'today':
       return ws.tasks
-        .filter((t) => !t.completedAt && Boolean(t.dueDate) && (t.dueDate as string) <= today)
+        .filter((t) => isTaskActiveOn(t, today))
         .sort(byDueThenPriority)
     case 'upcoming':
       return ws.tasks
@@ -75,16 +76,33 @@ export function smartTasks(ws: Workspace, view: SmartView): Task[] {
   }
 }
 
+/** 今天自动开始、还没完成的任务，用于收件箱提醒条。 */
+export function startedTodayTasks(ws: Workspace, today = todayISO()): Task[] {
+  return ws.tasks
+    .filter(
+      (task) =>
+        !task.completedAt &&
+        Boolean(task.startedAt) &&
+        toISODate(new Date(task.startedAt as string)) === today,
+    )
+    .sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''))
+}
+
 export function smartCount(ws: Workspace, view: SmartView): number {
   const today = todayISO()
   const horizon = addDaysISO(today, 7)
   switch (view) {
-    case 'inbox':
-      return ws.tasks.filter((t) => !t.completedAt && !t.dueDate).length
+    case 'inbox': {
+      const undated = new Set(
+        ws.tasks
+          .filter((t) => !t.completedAt && !t.dueDate && !t.startDate)
+          .map((t) => t.id),
+      )
+      for (const task of startedTodayTasks(ws)) undated.add(task.id)
+      return undated.size
+    }
     case 'today':
-      return ws.tasks.filter(
-        (t) => !t.completedAt && Boolean(t.dueDate) && (t.dueDate as string) <= today,
-      ).length
+      return ws.tasks.filter((t) => isTaskActiveOn(t, today)).length
     case 'upcoming':
       return ws.tasks.filter(
         (t) =>
@@ -106,9 +124,11 @@ export function projectTotalCount(ws: Workspace, projectId: string): number {
   return ws.tasks.filter((t) => t.projectId === projectId).length
 }
 
-/** 未排期（无截止日期且未完成）的任务数，用于日历视图提示。 */
+/** 未排期（无截止日期、也无开始日期且未完成）的任务数，用于日历视图提示。 */
 export function unscheduledCount(ws: Workspace, projectId: string): number {
-  return ws.tasks.filter((t) => t.projectId === projectId && !t.completedAt && !t.dueDate).length
+  return ws.tasks.filter(
+    (t) => t.projectId === projectId && !t.completedAt && !t.dueDate && !t.startDate,
+  ).length
 }
 
 /** 侧栏红点：延期节点 + 逾期未闭环问题。 */

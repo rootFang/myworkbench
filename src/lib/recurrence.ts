@@ -1,5 +1,5 @@
 import type { Task, Workspace } from '../types'
-import { todayISO } from './dates'
+import { addDaysISO, diffDays, todayISO } from './dates'
 import { uid } from './id'
 import { nextOrder } from './order'
 import { nextRepeatDate, repeatSummary } from './repeat'
@@ -77,12 +77,19 @@ export function materializeRecurring(ws: Workspace, today = todayISO()): Workspa
     const target = sortedColumns(ws, latest.projectId).find((column) => !column.isDone)
     if (!target) continue
 
+    // 开始日相对截止日的偏移跟着周期一起移动
+    const startOffset =
+      latest.startDate && latest.dueDate ? diffDays(latest.startDate, latest.dueDate) : 0
+
     tasks.push({
       ...latest,
       id: uid('t'),
       columnId: target.id,
       order: nextOrder(tasks.filter((task) => task.columnId === target.id)),
       tagIds: [...latest.tagIds],
+      startDate: latest.startDate ? addDaysISO(current, startOffset) : null,
+      startTime: latest.startTime,
+      startedAt: null,
       dueDate: current,
       completedAt: null,
       repeat: latest.repeat,

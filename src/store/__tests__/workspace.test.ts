@@ -109,6 +109,27 @@ describe('workspace store', () => {
     expect(task(id)?.notes).toBe('先确认统计口径')
   })
 
+  it('新增任务会保存开始时间，到点后立即进入进行中', () => {
+    const id = state().addTask('c1', '立刻开始', todayISO(), '23:00', {
+      startDate: todayISO(),
+      startTime: '00:01',
+    }) as string
+    const created = task(id)
+    expect(created?.startDate).toBe(todayISO())
+    expect(created?.startTime).toBe('00:01')
+    expect(created?.columnId).toBe('c2')
+    expect(created?.startedAt).not.toBeNull()
+  })
+
+  it('开始时间没到时仍留在待办', () => {
+    const id = state().addTask('c1', '晚点开始', '2099-01-05', '23:00', {
+      startDate: '2099-01-05',
+      startTime: '09:00',
+    }) as string
+    expect(task(id)?.columnId).toBe('c1')
+    expect(task(id)?.startedAt).toBeNull()
+  })
+
   it('空标题不创建任务', () => {
     expect(state().addTask('c1', '   ')).toBeNull()
   })

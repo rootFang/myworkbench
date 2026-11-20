@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { PROJECT_COLORS, TAG_COLORS } from '../lib/constants'
-import { ensureColumns, syncDueColumns } from '../lib/columns'
+import { ensureColumns, syncDueColumns, syncStartedColumns } from '../lib/columns'
 import { todayISO, toISODate } from '../lib/dates'
 import { uid } from '../lib/id'
 import { ORDER_STEP, nextOrder, sortByOrder, topOrder } from '../lib/order'
@@ -144,6 +144,7 @@ interface WorkspaceStore {
   openTimesheet: () => void
   openReport: () => void
   syncRecurrence: () => void
+  syncStartedTasks: (silent?: boolean) => void
   setProjectView: (projectId: string, view: ViewMode) => void
 
   upsertWorkEntry: (
@@ -195,7 +196,13 @@ interface WorkspaceStore {
     title: string,
     dueDate?: string | null,
     dueTime?: string | null,
-    extra?: { repeat?: RepeatRule | null; priority?: Priority; notes?: string },
+    extra?: {
+      repeat?: RepeatRule | null
+      priority?: Priority
+      notes?: string
+      startDate?: string | null
+      startTime?: string | null
+    },
   ) => string | null
   updateTask: (taskId: string, patch: Partial<Omit<Task, 'id' | 'createdAt'>>) => void
   deleteTask: (taskId: string) => void
@@ -295,6 +302,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
         if (seeded || synced) scheduleSave(ws)
         if (note) get().notify(note, 'info')
+        // 应用关闭期间到点的任务，启动后补一次自动开始和提醒
+        get().syncStartedTasks()
       })()
       return hydrationPromise
     },
@@ -375,6 +384,16 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       if (added > 0) {
         get().notify(`${added} 个任务已逾期，已移到「逾期任务」列`, 'info')
       }
+    },
+
+    syncStartedTasks: (silent = false) => {
+      const result = syncStartedColumns(get().ws)
+      if (result.started.length === 0) return
+      commit(result.ws)
+      if (silent) return
+      const names = result.started.slice(0, 3).map((task) => `「${task.title}」`).join('、')
+      const extra = result.started.length > 3 ? ` 等 ${result.started.length} 个任务` : ''
+      get().notify(`${names}${extra} 已到开始时间，移到进行中`, 'info')
     },
 
     upsertWorkEntry: (date, patch) => {
@@ -935,6 +954,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         order: nextOrder(ws.tasks.filter((t) => t.columnId === columnId)),
         priority: extra.priority ?? 0,
         tagIds: [],
+        startDate: extra.startDate ?? null,
+        startTime: extra.startDate ? (extra.startTime ?? null) : null,
+        startedAt: null,
         dueDate: finalDueDate,
         dueTime: finalDueDate ? dueTime : null,
         createdAt: now,
@@ -944,6 +966,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         seriesId: !column.isDone && repeat ? id : null,
       }
       commit(syncDueColumns({ ...ws, tasks: [...ws.tasks, task] }))
+      // 新任务如果开始时间已经到点，立刻进入进行中；刚创建就不重复弹提醒
+      get().syncStartedTasks(true)
       return task.id
     },
 
@@ -963,6 +987,14 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
           const next = { ...t, ...patch, updatedAt: stamp }
           // 清空日期时一并清空时间，避免留下无主的时间点
           if (patch.dueDate === null) next.dueTime = null
+          if (patch.startDate === null) next.startTime = null
+          // 改了开始时间就把「已提醒」状态清掉，下一次到点重新提醒
+          if (
+            (patch.startDate !== undefined && patch.startDate !== t.startDate) ||
+            (patch.startTime !== undefined && patch.startTime !== t.startTime)
+          ) {
+            next.startedAt = null
+          }
           // 周期任务必须有日期；没有时以今天为基准
           if (next.repeat) {
             if (!next.dueDate) next.dueDate = todayISO()

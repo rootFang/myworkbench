@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { DEFAULT_DUE_TIME } from '../lib/constants'
 import { addDaysISO, todayISO } from '../lib/dates'
+import { defaultStart } from '../lib/schedule'
 import { useStore } from '../store/workspace'
 import type { Priority } from '../types'
-import { PriorityPicker } from './fields'
-import { TimePicker } from './TimePicker'
+import { CompactDateField, PriorityPicker } from './fields'
 
 const DEFAULT_TIME = DEFAULT_DUE_TIME
 
@@ -21,8 +21,8 @@ function defaultDue(): { date: string; time: string } {
 }
 
 /**
- * 列内新建任务：直接填名称和截止时间，回车创建。
- * 不用弹窗，也不会先生成一条「新任务」占位。
+ * 列内新建任务：名称、备注、开始/截止时间、优先级，回车创建。
+ * 开始时间是必填项，到点后任务会自动进入「进行中」。
  */
 export function TaskComposer({
   columnId,
@@ -32,20 +32,32 @@ export function TaskComposer({
   onCancel: () => void
 }) {
   const addTask = useStore((s) => s.addTask)
-  const initial = useRef(defaultDue())
+  const initial = useRef((() => {
+    const due = defaultDue()
+    return { due, start: defaultStart(due.date) }
+  })())
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
   const [priority, setPriority] = useState<Priority>(0)
-  const [dueDate, setDueDate] = useState(initial.current.date)
-  const [dueTime, setDueTime] = useState<string | null>(initial.current.time)
+  const [startDate, setStartDate] = useState<string | null>(initial.current.start.date)
+  const [startTime, setStartTime] = useState<string | null>(initial.current.start.time)
+  const [dueDate, setDueDate] = useState<string | null>(initial.current.due.date)
+  const [dueTime, setDueTime] = useState<string | null>(initial.current.due.time)
+  const [startTouched, setStartTouched] = useState(false)
 
   const nameOk = title.trim().length > 0
+  const startOk = Boolean(startDate) && Boolean(startTime)
   const dueOk = Boolean(dueDate) && Boolean(dueTime)
-  const ready = nameOk && dueOk
+  const ready = nameOk && startOk && dueOk
 
   const submit = () => {
     if (!ready) return
-    const id = addTask(columnId, title, dueDate, dueTime, { priority, notes })
+    const id = addTask(columnId, title, dueDate, dueTime, {
+      priority,
+      notes,
+      startDate,
+      startTime,
+    })
     if (!id) return
     onCancel()
   }
@@ -59,7 +71,6 @@ export function TaskComposer({
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
-        // 时间选择器自己会先关掉浮层
         if ((event.target as HTMLElement).closest('.time-picker')) return
         event.stopPropagation()
         onCancel()
@@ -84,15 +95,36 @@ export function TaskComposer({
         onChange={(event) => setNotes(event.target.value)}
       />
 
-      <input
-        className="composer-date"
-        type="date"
-        aria-label="截止日期"
-        value={dueDate}
-        onChange={(event) => {
-          const next = event.target.value
-          setDueDate(next)
-          if (!next) setDueTime(null)
+      <span className="composer-field-label">开始时间</span>
+      <CompactDateField
+        date={startDate}
+        time={startTime}
+        onChange={(patch) => {
+          setStartTouched(true)
+          if (patch.dueDate !== undefined) {
+            setStartDate(patch.dueDate)
+            if (patch.dueDate && !startTime) setStartTime('09:00')
+          }
+          if (patch.dueTime !== undefined) setStartTime(patch.dueTime)
+        }}
+      />
+
+      <span className="composer-field-label">截止时间</span>
+      <CompactDateField
+        date={dueDate}
+        time={dueTime}
+        onChange={(patch) => {
+          if (patch.dueDate !== undefined) {
+            setDueDate(patch.dueDate)
+            if (!patch.dueDate) setDueTime(null)
+            else if (!dueTime) setDueTime(DEFAULT_TIME)
+            if (!startTouched) {
+              const nextStart = defaultStart(patch.dueDate || todayISO())
+              setStartDate(nextStart.date)
+              setStartTime(nextStart.time)
+            }
+          }
+          if (patch.dueTime !== undefined) setDueTime(patch.dueTime)
         }}
       />
 
@@ -102,19 +134,15 @@ export function TaskComposer({
 
       {!ready && (
         <span className="composer-warn">
-          {!nameOk ? '请填写任务名称' : '请选择截止时间'}
+          {!nameOk
+            ? '请填写任务名称'
+            : !startOk
+              ? '请选择开始时间'
+              : '请选择截止时间'}
         </span>
       )}
 
       <div className="composer-foot">
-        <div className="composer-time">
-          <TimePicker
-            value={dueTime}
-            defaultTime={DEFAULT_TIME}
-            disabled={!dueDate}
-            onChange={(value) => setDueTime(value || null)}
-          />
-        </div>
         <div className="composer-buttons">
           <button type="button" className="composer-cancel" onClick={onCancel}>
             取消

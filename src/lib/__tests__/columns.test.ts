@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Column, Workspace } from '../../types'
 import { addDaysISO, todayISO } from '../dates'
-import { ensureColumns, overdueTasks, syncDueColumns } from '../columns'
+import { ensureColumns, overdueTasks, syncDueColumns, syncStartedColumns } from '../columns'
 import { makeWorkspace } from './fixtures'
 
 /** 3 列老数据：没有 role，也没有逾期列。 */
@@ -95,5 +95,55 @@ describe('columns', () => {
     const ws = withOverdueColumn(makeWorkspace())
     const list = overdueTasks(ws, todayISO())
     expect(list.map((t) => t.id)).toEqual(['t3'])
+  })
+
+  it('有开始时间的任务不会被截止日期提前推进进行中', () => {
+    const ws = makeWorkspace()
+    const scheduled = {
+      ...ws,
+      tasks: ws.tasks.map((t) =>
+        t.id === 't2' ? { ...t, startDate: todayISO(), startTime: '23:00' } : t,
+      ),
+    }
+    const next = syncDueColumns(scheduled, todayISO())
+    expect(next.tasks.find((t) => t.id === 't2')?.columnId).toBe('c1')
+  })
+
+  it('到开始时间后从待办移到进行中，并记录 startedAt', () => {
+    const ws = makeWorkspace()
+    const now = new Date(2026, 10, 20, 10, 30)
+    const scheduled = {
+      ...ws,
+      tasks: ws.tasks.map((t) =>
+        t.id === 't2' ? { ...t, startDate: '2026-11-20', startTime: '10:00' } : t,
+      ),
+    }
+    const result = syncStartedColumns(scheduled, now)
+    expect(result.started.map((t) => t.id)).toEqual(['t2'])
+    const moved = result.ws.tasks.find((t) => t.id === 't2')
+    expect(moved?.columnId).toBe('c2')
+    expect(moved?.startedAt).not.toBeNull()
+  })
+
+  it('没到开始时间或已经提醒过就不再移动', () => {
+    const ws = makeWorkspace()
+    const now = new Date(2026, 10, 20, 10, 30)
+    const future = {
+      ...ws,
+      tasks: ws.tasks.map((t) =>
+        t.id === 't2' ? { ...t, startDate: '2026-11-20', startTime: '11:00' } : t,
+      ),
+    }
+    expect(syncStartedColumns(future, now).started).toHaveLength(0)
+
+    const already = {
+      ...future,
+      tasks: future.tasks.map((t) =>
+        t.id === 't2'
+          ? { ...t, startTime: '10:00', startedAt: '2026-11-20T02:00:00.000Z' }
+          : t,
+      ),
+    }
+    expect(syncStartedColumns(already, now).started).toHaveLength(0)
   })
 })

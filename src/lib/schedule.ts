@@ -1,0 +1,158 @@
+import { format } from 'date-fns'
+import type { Task } from '../types'
+import { toISODate, todayISO } from './dates'
+
+/** 日历日视图只展示工作时段。 */
+export const WORKDAY_START = '08:00'
+export const WORKDAY_END = '18:00'
+export const WORKDAY_START_MINUTES = 8 * 60
+export const WORKDAY_END_MINUTES = 18 * 60
+
+const MINUTE = 60_000
+
+export interface StartDefault {
+  date: string
+  time: string
+}
+
+/**
+ * 新建任务的默认开始时间：截止日当天 09:00；
+ * 如果这个时间已经过去，就取当前时刻，保证新任务不会一创建就显示为「未开始」。
+ */
+export function defaultStart(dueDate: string, now = new Date()): StartDefault {
+  const today = toISODate(now)
+  const base = !dueDate || dueDate < today ? today : dueDate
+  const [year, month, day] = base.split('-').map(Number)
+  const nine = new Date(year, (month ?? 1) - 1, day ?? 1, 9, 0, 0, 0)
+  if (nine.getTime() > now.getTime()) return { date: base, time: '09:00' }
+  return { date: today, time: format(now, 'HH:mm') }
+}
+
+function at(dateISO: string, time: string): Date {
+  const [year, month, day] = dateISO.split('-').map(Number)
+  const [hour, minute] = time.split(':').map(Number)
+  return new Date(year, (month ?? 1) - 1, day ?? 1, hour ?? 0, minute ?? 0, 0, 0)
+}
+
+function startOf(task: Task): Date | null {
+  if (task.startDate) return at(task.startDate, task.startTime ?? '00:00')
+  // 旧任务没有开始时间，按截止时刻前半小时展示一个短块
+  if (task.dueDate) return at(task.dueDate, task.dueTime ?? '09:00')
+  return null
+}
+
+function endOf(task: Task, start: Date | null): Date | null {
+  if (task.startDate) {
+    if (!task.dueDate) return new Date(start!.getTime() + 60 * MINUTE)
+    const end = at(task.dueDate, task.dueTime ?? WORKDAY_END)
+    // 同一天但截止时间早于开始时间，按跨到第二天处理
+    if (end.getTime() <= start!.getTime()) return new Date(end.getTime() + 24 * 60 * MINUTE)
+    return end
+  }
+  if (task.dueDate) {
+    const due = at(task.dueDate, task.dueTime ?? '09:00')
+    return new Date(due.getTime() + 30 * MINUTE)
+  }
+  return null
+}
+
+export interface TaskTimeRange {
+  start: Date
+  end: Date
+  crossDay: boolean
+}
+
+/** 任务的完整起止区间；旧任务按截止时间折算一个短块。 */
+export function taskTimeRange(task: Task): TaskTimeRange | null {
+  const start = startOf(task)
+  if (!start) return null
+  const end = endOf(task, start)
+  if (!end) return null
+  return {
+    start,
+    end,
+    crossDay: toISODate(start) !== toISODate(end),
+  }
+}
+
+export interface DayBlock {
+  task: Task
+  /** 距 08:00 的分钟数，已裁剪到工作时段 */
+  startMin: number
+  endMin: number
+  startsBefore: boolean
+  endsAfter: boolean
+  crossDay: boolean
+  column: number
+  columns: number
+  startLabel: string
+  endLabel: string
+}
+
+/**
+ * 把任务切成某一天 08:00–18:00 内的块。
+ * 跨天任务在中间的每一天都会占满 08:00–18:00，不显示夜间时段。
+ */
+export function buildDayBlocks(tasks: Task[], dateISO: string): DayBlock[] {
+  const dayStart = at(dateISO, WORKDAY_START).getTime()
+  const dayEnd = at(dateISO, WORKDAY_END).getTime()
+  const blocks: DayBlock[] = []
+
+  for (const task of tasks) {
+    const range = taskTimeRange(task)
+    if (!range) continue
+    const from = Math.max(range.start.getTime(), dayStart)
+    const to = Math.min(range.end.getTime(), dayEnd)
+    if (to <= from) continue
+    blocks.push({
+      task,
+      startMin: (from - dayStart) / MINUTE,
+      endMin: (to - dayStart) / MINUTE,
+      startsBefore: range.start.getTime() < dayStart,
+      endsAfter: range.end.getTime() > dayEnd,
+      crossDay: range.crossDay,
+      column: 0,
+      columns: 1,
+      startLabel: range.start.getTime() < dayStart ? WORKDAY_START : format(range.start, 'HH:mm'),
+      endLabel: range.end.getTime() > dayEnd ? WORKDAY_END : format(range.end, 'HH:mm'),
+    })
+  }
+
+  blocks.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin)
+  const columnEnds: number[] = []
+  for (const block of blocks) {
+    let column = columnEnds.findIndex((end) => end <= block.startMin)
+    if (column < 0) {
+      column = columnEnds.length
+      columnEnds.push(block.endMin)
+    } else {
+      columnEnds[column] = block.endMin
+    }
+    block.column = column
+  }
+  const columns = Math.max(1, columnEnds.length)
+  for (const block of blocks) block.columns = columns
+  return blocks
+}
+
+/** 卡片/列表上的简短开始时间。 */
+export function startText(task: Task, today = todayISO()): string {
+  if (!task.startDate) return ''
+  const time = task.startTime ? ` ${task.startTime}` : ''
+  if (task.startDate === today) return `开始${time}`
+  return `开始 ${task.startDate.slice(5).replace('-', '/')}${time}`
+}
+
+export function formatStartFull(task: Task): string {
+  if (!task.startDate) return ''
+  return task.startTime ? `${task.startDate} ${task.startTime}` : task.startDate
+}
+
+/** 今天/某天是否会进行这个任务：已开始且未结束的任务会在每一天出现。 */
+export function isTaskActiveOn(task: Task, dateISO: string): boolean {
+  if (task.completedAt) return false
+  // 已到期/逾期的任务始终出现在当天清单里
+  if (task.dueDate && task.dueDate <= dateISO) return true
+  if (task.startDate) return task.startDate <= dateISO
+  return false
+}

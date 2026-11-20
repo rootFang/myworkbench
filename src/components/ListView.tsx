@@ -1,4 +1,5 @@
 import { DndContext, DragOverlay, useDroppable } from '@dnd-kit/core'
+import { format } from 'date-fns'
 import {
   SortableContext,
   useSortable,
@@ -10,7 +11,8 @@ import { PRIORITY_COLOR, PRIORITY_LABEL } from '../lib/constants'
 import { overdueTasks } from '../lib/columns'
 import { dueInfo } from '../lib/dates'
 import { repeatSummary } from '../lib/repeat'
-import { smartTasks } from '../lib/selectors'
+import { formatStartFull, startText } from '../lib/schedule'
+import { smartTasks, startedTodayTasks } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Column, SmartView, Tag, Task } from '../types'
 import { wasJustDragging } from './dnd/useTaskDnd'
@@ -76,6 +78,11 @@ function TaskRow({ task, tags }: { task: Task; tags: Tag[] }) {
       <span className="row-prio" title={`优先级：${PRIORITY_LABEL[task.priority]}`}>
         <i style={{ background: PRIORITY_COLOR[task.priority] }} />
       </span>
+      {task.startDate && (
+        <span className="start-chip" title={formatStartFull(task)}>
+          {startText(task)}
+        </span>
+      )}
       <span className={`due ${due?.tone ?? 'none'}`}>{due?.text ?? ''}</span>
     </div>
   )
@@ -199,21 +206,66 @@ function InboxOverdueNotice({ tasks }: { tasks: Task[] }) {
   )
 }
 
+/** 收件箱顶部的「已开始」提醒：任务到点后自动进入进行中。 */
+function InboxStartedNotice({ tasks }: { tasks: Task[] }) {
+  const ws = useStore((s) => s.ws)
+  const openDrawer = useStore((s) => s.openDrawer)
+  const shown = tasks.slice(0, 4)
+
+  return (
+    <div className="inbox-alert is-started" role="status">
+      <div className="inbox-alert-head">
+        <span className="inbox-alert-badge" aria-hidden>
+          ▶
+        </span>
+        <div>
+          <strong>{tasks.length} 个任务已开始</strong>
+          <p>已到开始时间并自动移到「进行中」，点任务名可以直接打开。</p>
+        </div>
+      </div>
+      <div className="inbox-alert-list">
+        {shown.map((task) => {
+          const project = ws.projects.find((p) => p.id === task.projectId)
+          return (
+            <button
+              key={task.id}
+              type="button"
+              className="inbox-alert-item"
+              onClick={() => openDrawer(task.id)}
+            >
+              <span className="inbox-alert-title">{task.title}</span>
+              <span className="inbox-alert-meta">
+                {project?.name ?? '未知项目'}
+                {task.startedAt ? ` · ${format(new Date(task.startedAt), 'HH:mm')} 开始` : ''}
+              </span>
+            </button>
+          )
+        })}
+        {tasks.length > shown.length && (
+          <div className="inbox-alert-more">还有 {tasks.length - shown.length} 个已开始任务…</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function SmartListView({ view }: { view: SmartView }) {
   const ws = useStore((s) => s.ws)
   const openDrawer = useStore((s) => s.openDrawer)
   const toggleComplete = useStore((s) => s.toggleComplete)
   const tasks = smartTasks(ws, view)
   const overdue = view === 'inbox' ? overdueTasks(ws) : []
+  const started = view === 'inbox' ? startedTodayTasks(ws) : []
 
-  if (tasks.length === 0 && overdue.length === 0) {
+  if (tasks.length === 0 && overdue.length === 0 && started.length === 0) {
     return <div className="empty-panel">{EMPTY_TEXT[view]}</div>
   }
 
   return (
     <div className="smart-list">
+      {started.length > 0 && <InboxStartedNotice tasks={started} />}
       {overdue.length > 0 && <InboxOverdueNotice tasks={overdue} />}
-      {tasks.length === 0 && overdue.length > 0 && (
+      {tasks.length === 0 && (overdue.length > 0 || started.length > 0) && (
         <div className="inbox-empty-hint">{EMPTY_TEXT[view]}</div>
       )}
       {tasks.map((task) => {
@@ -263,6 +315,11 @@ export function SmartListView({ view }: { view: SmartView }) {
               <span className="proj-name">{project?.name ?? '未知项目'}</span>
               {column && <span className="col-name">· {column.name}</span>}
             </span>
+            {task.startDate && (
+              <span className="start-chip" title={formatStartFull(task)}>
+                {startText(task)}
+              </span>
+            )}
             <span className={`due ${due?.tone ?? 'none'}`}>{due?.text ?? ''}</span>
           </div>
         )
