@@ -131,15 +131,18 @@ describe('任务开始时间', () => {
     expect(calendarSortTime(sameDay, null)).toBe('17:30')
   })
 
-  it('周期任务即使跨天也只显示截止日，不带开始/结束标记', () => {
+  it('周期任务从开始日铺到截止日，不带开始/结束标记', () => {
     const recurring = task({
-      startDate: '2026-11-20',
-      startTime: '15:00',
-      dueDate: '2026-11-22',
-      dueTime: '11:00',
-      repeat: { freq: 'weekly', interval: 1, weekdays: [5] },
+      startDate: '2026-11-22',
+      startTime: '11:22',
+      dueDate: '2026-12-06',
+      dueTime: '12:30',
+      repeat: { freq: 'weekly', interval: 1, weekdays: [7] },
     })
-    expect(calendarPlacements(recurring)).toEqual([{ date: '2026-11-22', marker: null }])
-    expect(calendarSortTime(recurring, null)).toBe('11:00')
+    expect(calendarPlacements(recurring)).toEqual([
+      { date: '2026-11-22', marker: null },
+      { date: '2026-12-06', marker: null },
+    ])
+    expect(calendarSortTime(recurring, null)).toBe('12:30')
   })
 })

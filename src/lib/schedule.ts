@@ -185,14 +185,18 @@ export interface CalendarPlacement {
 
 /**
  * 月历里一条任务要出现在哪些格子：
- * 跨多天时分别落到开始日和结束日，并带开始/结束标记；同一天只出现一次。
+ * 周期任务落在开始日和截止日（不带开始/结束标签）；
+ * 不重复任务跨多天时分别落到开始日和结束日，并带开始/结束标记；同一天只出现一次。
  */
 export function calendarPlacements(task: Task): CalendarPlacement[] {
   if (!task.startDate && !task.dueDate) return []
-  // 周期任务只显示当前/预告那一次的截止日，不拆开始日和结束日
+  // 周期任务从开始日铺到截止日：开始日和截止日各显示一次，但不带开始/结束标签；
+  // 中间漏掉的周期日由 projectedOccurrences 以虚线预告补齐。
   if (task.repeat) {
-    const date = task.dueDate ?? task.startDate
-    return date ? [{ date, marker: null }] : []
+    const dates = new Set<string>()
+    if (task.startDate) dates.add(task.startDate)
+    if (task.dueDate) dates.add(task.dueDate)
+    return [...dates].sort().map((date) => ({ date, marker: null }))
   }
   if (!task.startDate) return [{ date: task.dueDate as string, marker: null }]
   if (!task.dueDate) return [{ date: task.startDate, marker: 'start' }]

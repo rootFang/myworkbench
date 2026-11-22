@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.5.3 · 2026-11-22 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.5.4 · 2026-11-22 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -375,7 +375,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 **三条链路**：
 
 1. **完成**：只写 `completedAt`，保留 `repeat` 和 `seriesId`，不复制下一条
-2. **日历展开**：`projectedOccurrences()` 从每个系列最近一条任务往后推算到当前月网格末尾，返回「未来预告」；这些日期只渲染，不落库
+2. **日历展开**：`projectedOccurrences()` 从每个系列最近一条任务的开始日（没有开始日才用截止日）往后推算到当前月网格末尾；开始日到截止日之间的周期日也会保留，已落成真实任务的日期跳过；这些日期只渲染，不落库
 3. **到期生成**：`materializeRecurring()` 在启动、跨天、窗口重新聚焦、完成/改规则后运行，把「今天及以前」的最近一次补成真实任务；只补最近一次，不把过去错过的每周全部铺出来
 
 **每周计算**：以周一为一周起点，`weekdays` 可多选；间隔 N 周时，只在「相对基准周的第 N 周」里取下一个匹配的星期。月末用 `addMonths` 自然夹紧（1/31 → 2/28）。
@@ -469,7 +469,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 问题标题带模块前缀（`【模块】问题描述`），在保持 8 列布局的同时把模块带进周报
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.5.3、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.5.4、发布日期、更新内容
 
 ### 6.15 日视图与工作时段
 
@@ -478,7 +478,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 重叠任务按贪心列分配并排显示；`startMin` / `endMin` 是距 08:00 的分钟数，前端按百分比定位
 - `CalendarView` 增加「月 / 日」切换；月视图保留 42 格，日视图按小时轴渲染；点日期数字可进入当天日视图
 - `calendarPlacements()` 让**不重复**的跨天任务同时落到开始日和结束日，分别标 `start` / `end`；同一天只落一次
-- 周期任务即使开始/截止跨天，也只落到截止日一次（`marker: null`），不显示开始/结束标签
+- 周期任务落到开始日和截止日各一次（`marker: null`），不显示开始/结束标签；中间的周期日由 `projectedOccurrences()` 补齐
 - 格子时间显示：开始日取开始时间；结束日、非跨天任务和周期任务都取截止时间
 - 格子内排序用 `calendarSortTime()`，与显示的时间一致：开始日取开始时间，其余取截止时间；日视图块按 `startMin` 排序
 - 「今天」视图用 `isTaskActiveOn()`：截止日 ≤ 今天，或已经开始且截止日不早于今天，跨天任务每天都会出现
@@ -557,8 +557,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.5.3_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.5.3.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.5.4_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.5.4.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -568,7 +568,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（13 个文件 / 106 项） | 排序、日期、智能视图、工时、周期规则、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
+| 纯逻辑 | vitest（15 个文件 / 135 项） | 排序、日期、智能视图、工时、周期规则、周期预告、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -660,4 +660,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.5.3 · 技术方案 · 2026-11-22*
+*Workbench 0.5.4 · 技术方案 · 2026-11-22*

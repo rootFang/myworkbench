@@ -264,9 +264,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
                     {list.slice(0, 3).map((item) => {
                       const markerText =
                         item.marker === 'start' ? '开始' : item.marker === 'end' ? '结束' : null
-                      const time = item.projected
-                        ? null
-                        : calendarTimeLabel(item.task, item.marker)
+                      const time = calendarTimeLabel(item.task, item.marker)
                       return (
                         <button
                           key={`${item.task.id}-${item.projected ? 'p' : 'r'}-${item.marker ?? 'one'}`}
@@ -278,20 +276,15 @@ export function CalendarView({ projectId }: { projectId: string }) {
                           onClick={() => openDrawer(item.task.id)}
                           title={
                             item.projected
-                              ? `重复任务 · ${item.summary}（当前 ${item.task.dueDate ?? ''}）`
+                              ? `重复任务 · ${item.summary}${time ? ` ${time}` : ''}（当前 ${item.task.dueDate ?? ''}）`
                               : `${markerText ? `${markerText} ` : ''}${time ?? ''} ${item.task.title}`.trim()
                           }
                         >
-                          {item.projected ? (
-                            <em className="cal-chip-repeat">↻</em>
-                          ) : (
-                            <>
-                              {markerText && (
-                                <em className={`cal-chip-mark ${item.marker}`}>{markerText}</em>
-                              )}
-                              {time && <em className="cal-chip-time">{time}</em>}
-                            </>
+                          {item.projected && <em className="cal-chip-repeat">↻</em>}
+                          {!item.projected && markerText && (
+                            <em className={`cal-chip-mark ${item.marker}`}>{markerText}</em>
                           )}
+                          {time && <em className="cal-chip-time">{time}</em>}
                           {item.task.title}
                         </button>
                       )
@@ -332,9 +325,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
               {expandedItems.map((item) => {
                 const markerText =
                   item.marker === 'start' ? '开始' : item.marker === 'end' ? '结束' : null
-                const time = item.projected
-                  ? item.task.dueTime
-                  : calendarTimeLabel(item.task, item.marker)
+                const time = calendarTimeLabel(item.task, item.marker)
                 return (
                   <button
                     key={`${item.task.id}-${item.projected ? 'p' : 'r'}-${item.marker ?? 'one'}`}
@@ -349,7 +340,10 @@ export function CalendarView({ projectId }: { projectId: string }) {
                   >
                     <i style={{ background: PRIORITY_COLOR[item.task.priority] }} />
                     {item.projected ? (
-                      <em className="day-row-time">↻ {repeatSummary(item.task.repeat)}</em>
+                      <em className="day-row-time">
+                        ↻ {time ? `${time} · ` : ''}
+                        {repeatSummary(item.task.repeat)}
+                      </em>
                     ) : (
                       <>
                         {markerText && (

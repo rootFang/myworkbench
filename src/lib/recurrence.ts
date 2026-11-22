@@ -110,8 +110,10 @@ export interface ProjectedOccurrence {
 }
 
 /**
- * 日历用的「未来周期预告」：从每个系列最近一条任务往后展开到 rangeEnd。
- * 只返回今天之后的日期，已经到期的由 materializeRecurring 变成真实任务。
+ * 日历用的周期安排：从每个系列最近一条任务的开始日（没有开始日则用截止日）起，
+ * 按规则展开到 rangeEnd。截止日之前的周期日即使已经过去也保留，
+ * 让当前这次从开始日到截止日之间的每一周都能看到；截止日之后的只预告今天以后。
+ * 已经落成真实任务的日期由 calendarPlacements 显示，这里跳过，避免同一天出现两次。
  */
 export function projectedOccurrences(
   ws: Workspace,
@@ -133,16 +135,22 @@ export function projectedOccurrences(
   const occurrences: ProjectedOccurrence[] = []
   for (const [key, task] of latestBySeries) {
     if (!task.repeat || !task.dueDate) continue
-    let date = nextRepeatDate(task.repeat, task.dueDate)
+    // 同一系列已经落成真实任务的日期（截止日，以及周期任务的开始日）
+    const realDates = new Set<string>()
+    for (const item of ws.tasks) {
+      if ((item.seriesId ?? item.id) !== key) continue
+      if (item.dueDate) realDates.add(item.dueDate)
+      if (item.repeat && item.startDate) realDates.add(item.startDate)
+    }
+
+    const anchor = task.startDate ?? task.dueDate
+    let date = anchor
     let guard = 0
-    while (date <= rangeEnd && guard < 400) {
-      if (date >= rangeStart && date > today) {
-        const exists = ws.tasks.some(
-          (item) => (item.seriesId ?? item.id) === key && item.dueDate === date,
-        )
-        if (!exists) {
-          occurrences.push({ date, task, summary: repeatSummary(task.repeat) })
-        }
+    while (date <= rangeEnd && guard < 2000) {
+      const inCurrentSpan = date <= task.dueDate
+      const visible = date >= rangeStart && (inCurrentSpan || date >= today)
+      if (visible && !realDates.has(date)) {
+        occurrences.push({ date, task, summary: repeatSummary(task.repeat) })
       }
       const following = nextRepeatDate(task.repeat, date)
       if (following <= date) break
