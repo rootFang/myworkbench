@@ -189,6 +189,11 @@ export interface CalendarPlacement {
  */
 export function calendarPlacements(task: Task): CalendarPlacement[] {
   if (!task.startDate && !task.dueDate) return []
+  // 周期任务只显示当前/预告那一次的截止日，不拆开始日和结束日
+  if (task.repeat) {
+    const date = task.dueDate ?? task.startDate
+    return date ? [{ date, marker: null }] : []
+  }
   if (!task.startDate) return [{ date: task.dueDate as string, marker: null }]
   if (!task.dueDate) return [{ date: task.startDate, marker: 'start' }]
   if (task.startDate === task.dueDate) return [{ date: task.startDate, marker: null }]

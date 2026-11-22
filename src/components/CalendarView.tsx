@@ -67,13 +67,14 @@ function DayTimeline({
             const height = ((block.endMin - block.startMin) / 600) * 100
             const left = (block.column / block.columns) * 100
             const width = 100 / block.columns
-            const marker = block.crossDay
-              ? block.task.startDate === date
-                ? 'start'
-                : block.task.dueDate === date
-                  ? 'end'
-                  : 'span'
-              : null
+            const marker =
+              block.crossDay && !block.task.repeat
+                ? block.task.startDate === date
+                  ? 'start'
+                  : block.task.dueDate === date
+                    ? 'end'
+                    : 'span'
+                : null
             const markerText =
               marker === 'start'
                 ? '开始'

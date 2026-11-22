@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.5.2'
+export const APP_VERSION = '0.5.3'
 export const RELEASE_DATE = '2026-11-22'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '周期任务在日历中只按截止日显示一次、只显示截止时间；开始/结束标签仅用于不重复的跨天任务',
   '新建任务默认开始时间改为当前日期和时间；截止时间早于开始时间时不允许创建',
   '日历非跨天任务和周期任务只显示截止时间，并严格按显示时间从上到下排序',
   '新建任务统一复用任务详情抽屉，移除列内快捷小窗口；从日历加任务也会打开同一窗口并预填日期',
