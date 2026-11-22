@@ -1744,6 +1744,7 @@ html[data-theme='dark'] .task-card:hover {
 
 .drawer-body {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -2594,6 +2595,17 @@ html[data-theme='dark'] .task-composer {
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.55;
+}
+
+.field-note.is-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.create-hint {
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.5;
 }
 /* 重复规则 */
 

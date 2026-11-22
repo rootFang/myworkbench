@@ -123,8 +123,10 @@ interface WorkspaceStore {
   activeSmart: SmartView | null
   activeModule: 'timesheet' | 'report' | null
   drawerTaskId: string | null
-  /** 正在哪一列的列内新建表单里添加任务 */
+  /** 新建任务抽屉的目标列 */
   composerColumnId: string | null
+  /** 新建任务抽屉预填的截止日期（日历点某天创建时使用） */
+  composerDueDate: string | null
   /** 正在哪个项目里新建关键节点 */
   milestoneComposerProjectId: string | null
   /** 正在哪个项目里记录遗留问题 */
@@ -215,7 +217,7 @@ interface WorkspaceStore {
 
   openDrawer: (taskId: string) => void
   closeDrawer: () => void
-  openComposer: (columnId: string) => void
+  openComposer: (columnId: string, dueDate?: string | null) => void
   closeComposer: () => void
   openMilestoneComposer: (projectId: string) => void
   closeMilestoneComposer: () => void
@@ -247,6 +249,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     activeModule: null,
     drawerTaskId: null,
     composerColumnId: null,
+    composerDueDate: null,
     milestoneComposerProjectId: null,
     issueComposerProjectId: null,
     settingsOpen: false,
@@ -1134,13 +1137,14 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
 
     openDrawer: (taskId) => set({ drawerTaskId: taskId }),
     closeDrawer: () => set({ drawerTaskId: null }),
-    openComposer: (columnId) =>
+    openComposer: (columnId, dueDate = null) =>
       set({
         composerColumnId: columnId,
+        composerDueDate: dueDate,
         milestoneComposerProjectId: null,
         issueComposerProjectId: null,
       }),
-    closeComposer: () => set({ composerColumnId: null }),
+    closeComposer: () => set({ composerColumnId: null, composerDueDate: null }),
     openMilestoneComposer: (projectId) =>
       set({
         milestoneComposerProjectId: projectId,

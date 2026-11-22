@@ -1,10 +1,10 @@
 import { addMonths, format } from 'date-fns'
 import { useMemo, useState } from 'react'
-import { DEFAULT_DUE_TIME, PRIORITY_COLOR, WEEKDAYS } from '../lib/constants'
+import { PRIORITY_COLOR, WEEKDAYS } from '../lib/constants'
 import { addDaysISO, formatMonthTitle, fromISODate, monthGrid, toISODate, todayISO } from '../lib/dates'
 import { projectedOccurrences } from '../lib/recurrence'
 import { repeatSummary } from '../lib/repeat'
-import { buildDayBlocks, defaultStart } from '../lib/schedule'
+import { buildDayBlocks } from '../lib/schedule'
 import { sortedColumns, unscheduledCount } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Task } from '../types'
@@ -97,13 +97,11 @@ function DayTimeline({
 export function CalendarView({ projectId }: { projectId: string }) {
   const ws = useStore((s) => s.ws)
   const openDrawer = useStore((s) => s.openDrawer)
-  const addTask = useStore((s) => s.addTask)
+  const openComposer = useStore((s) => s.openComposer)
 
   const [cursor, setCursor] = useState(() => new Date())
   const [mode, setMode] = useState<'month' | 'day'>('month')
   const [selectedDay, setSelectedDay] = useState(todayISO)
-  const [addingDate, setAddingDate] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
 
   const columns = sortedColumns(ws, projectId)
@@ -145,17 +143,6 @@ export function CalendarView({ projectId }: { projectId: string }) {
     }
     return map
   }, [ws, projectId, cells, today])
-
-  const submit = () => {
-    if (!addingDate || !draft.trim() || !targetColumn) return
-    const start = defaultStart(addingDate)
-    addTask(targetColumn.id, draft, addingDate, DEFAULT_DUE_TIME, {
-      startDate: start.date,
-      startTime: start.time,
-    })
-    setDraft('')
-    setAddingDate(null)
-  }
 
   const shift = (delta: number) => {
     if (mode === 'month') setCursor(addMonths(cursor, delta))
@@ -205,38 +192,6 @@ export function CalendarView({ projectId }: { projectId: string }) {
         {unscheduled > 0 && <span className="cal-hint">{unscheduled} 条任务未排期</span>}
       </div>
 
-      {addingDate && (
-        <form
-          className="cal-add-bar"
-          onSubmit={(event) => {
-            event.preventDefault()
-            submit()
-          }}
-        >
-          <span className="cal-add-date">
-            {format(fromISODate(addingDate), 'M月d日')} 添加任务
-          </span>
-          <input
-            autoFocus
-            value={draft}
-            placeholder="任务标题，回车创建"
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                setDraft('')
-                setAddingDate(null)
-              }
-            }}
-          />
-          <button type="submit" className="btn primary" disabled={!draft.trim()}>
-            创建
-          </button>
-          <button type="button" className="btn ghost" onClick={() => setAddingDate(null)}>
-            取消
-          </button>
-        </form>
-      )}
-
       {mode === 'month' ? (
         <>
           <div className="cal-weekdays">
@@ -272,8 +227,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
                       className="cal-add"
                       title="在这一天添加任务"
                       onClick={() => {
-                        setAddingDate(iso)
-                        setDraft('')
+                        if (targetColumn) openComposer(targetColumn.id, iso)
                       }}
                     >
                       +
@@ -322,8 +276,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
           tasks={projectTasks}
           onOpen={openDrawer}
           onAdd={() => {
-            setAddingDate(selectedDay)
-            setDraft('')
+            if (targetColumn) openComposer(targetColumn.id, selectedDay)
           }}
         />
       )}

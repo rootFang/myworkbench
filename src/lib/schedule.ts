@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import type { Task } from '../types'
-import { toISODate, todayISO } from './dates'
+import { DEFAULT_DUE_TIME } from './constants'
+import { addDaysISO, toISODate, todayISO } from './dates'
 
 /** 日历日视图只展示工作时段。 */
 export const WORKDAY_START = '08:00'
@@ -26,6 +27,17 @@ export function defaultStart(dueDate: string, now = new Date()): StartDefault {
   const nine = new Date(year, (month ?? 1) - 1, day ?? 1, 9, 0, 0, 0)
   if (nine.getTime() > now.getTime()) return { date: base, time: '09:00' }
   return { date: today, time: format(now, 'HH:mm') }
+}
+
+/** 新建任务的默认截止时间：今天 17:30；已经过了就顺延到明天。 */
+export function defaultDue(now = new Date()): StartDefault {
+  const today = toISODate(now)
+  const [hour, minute] = DEFAULT_DUE_TIME.split(':').map(Number)
+  const deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute)
+  if (now.getTime() > deadline.getTime()) {
+    return { date: addDaysISO(today, 1), time: DEFAULT_DUE_TIME }
+  }
+  return { date: today, time: DEFAULT_DUE_TIME }
 }
 
 function at(dateISO: string, time: string): Date {

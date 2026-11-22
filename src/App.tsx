@@ -11,6 +11,7 @@ import { MilestoneView } from './components/MilestoneView'
 import { ReportView } from './components/ReportView'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
+import { TaskCreateDrawer } from './components/TaskCreateDrawer'
 import { TaskDrawer } from './components/TaskDrawer'
 import { TimesheetView } from './components/TimesheetView'
 import { Toaster } from './components/Toaster'
@@ -182,6 +183,7 @@ export default function App() {
         )}
       </main>
 
+      <TaskCreateDrawer />
       <TaskDrawer />
       {settingsOpen && <SettingsDialog />}
       <ConfirmDialog />

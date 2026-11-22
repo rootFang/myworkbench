@@ -47,37 +47,6 @@ export interface DuePatch {
   dueTime?: string | null
 }
 
-/** 列内新建任务用的紧凑日期+时间，不显示快捷选项。 */
-export function CompactDateField({
-  date,
-  time,
-  onChange,
-}: {
-  date: string | null
-  time: string | null
-  onChange: (patch: DuePatch) => void
-}) {
-  return (
-    <div className="compact-datetime">
-      <input
-        type="date"
-        value={date ?? ''}
-        onChange={(event) => {
-          const next = event.target.value || null
-          if (!next) onChange({ dueDate: null, dueTime: null })
-          else onChange({ dueDate: next })
-        }}
-      />
-      <TimePicker
-        value={time}
-        defaultTime="09:00"
-        disabled={!date}
-        onChange={(value) => onChange({ dueTime: value || null })}
-      />
-    </div>
-  )
-}
-
 export function DateField({
   date,
   time,

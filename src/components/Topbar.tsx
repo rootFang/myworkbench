@@ -31,7 +31,7 @@ export function Topbar({ project }: { project: Project }) {
       return
     }
     if (!firstColumn) return
-    // 新建表单在列里，列表/日历视图先切回看板
+    // 统一用右侧新建任务抽屉；列表/日历视图先切回看板，保持落点可见
     if (project.view !== 'board') setProjectView(project.id, 'board')
     openComposer(firstColumn.id)
   }

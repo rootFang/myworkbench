@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.5.0'
-export const RELEASE_DATE = '2026-11-20'
+export const APP_VERSION = '0.5.1'
+export const RELEASE_DATE = '2026-11-22'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '新建任务统一改为右侧抽屉，移除列内快捷小窗口；从日历加任务也会打开同一抽屉并预填日期',
   '新增任务开始日期与开始时间；到点自动从「待办」进入「进行中」',
   '任务开始时弹出 toast，并在收件箱顶部保留「今天已开始」提醒条',
   '「今天」清单加入今天开始、跨天仍在进行中的任务，跨天任务每天都会出现',
