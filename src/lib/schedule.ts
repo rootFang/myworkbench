@@ -160,6 +160,42 @@ export function formatStartFull(task: Task): string {
   return task.startTime ? `${task.startDate} ${task.startTime}` : task.startDate
 }
 
+export type CalendarMarker = 'start' | 'end' | null
+
+export interface CalendarPlacement {
+  date: string
+  marker: CalendarMarker
+}
+
+/**
+ * 月历里一条任务要出现在哪些格子：
+ * 跨多天时分别落到开始日和结束日，并带开始/结束标记；同一天只出现一次。
+ */
+export function calendarPlacements(task: Task): CalendarPlacement[] {
+  if (!task.startDate && !task.dueDate) return []
+  if (!task.startDate) return [{ date: task.dueDate as string, marker: null }]
+  if (!task.dueDate) return [{ date: task.startDate, marker: 'start' }]
+  if (task.startDate === task.dueDate) return [{ date: task.startDate, marker: null }]
+  return [
+    { date: task.startDate, marker: 'start' },
+    { date: task.dueDate, marker: 'end' },
+  ]
+}
+
+/** 某一天格子里这条任务用来排序的时间。 */
+export function calendarSortTime(task: Task, marker: CalendarMarker): string {
+  if (marker === 'start') return task.startTime ?? '99:99'
+  if (marker === 'end') return task.dueTime ?? '99:99'
+  return task.startTime ?? task.dueTime ?? '99:99'
+}
+
+/** 某一天格子里显示的时间标签。 */
+export function calendarTimeLabel(task: Task, marker: CalendarMarker): string | null {
+  if (marker === 'start') return task.startTime
+  if (marker === 'end') return task.dueTime
+  return task.startTime ?? task.dueTime
+}
+
 /** 今天/某天是否会进行这个任务：已开始且未结束的任务会在每一天出现。 */
 export function isTaskActiveOn(task: Task, dateISO: string): boolean {
   if (task.completedAt) return false

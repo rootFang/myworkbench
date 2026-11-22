@@ -477,6 +477,8 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - `buildDayBlocks(tasks, date)` 把任务裁到当天 08:00–18:00：跨天任务在中间的每一天占满工作时段，开始/结束当天只显示实际重叠部分
 - 重叠任务按贪心列分配并排显示；`startMin` / `endMin` 是距 08:00 的分钟数，前端按百分比定位
 - `CalendarView` 增加「月 / 日」切换；月视图保留 42 格，日视图按小时轴渲染；点日期数字可进入当天日视图
+- `calendarPlacements()` 让跨天任务同时落到开始日和结束日，分别标 `start` / `end`；同一天只落一次
+- 格子内排序用 `calendarSortTime()`：开始日取开始时间、结束日取结束时间、单日任务优先开始时间；日视图块按 `startMin` 排序
 - 「今天」视图用 `isTaskActiveOn()`：截止日 ≤ 今天，或已经开始且截止日不早于今天，跨天任务每天都会出现
 - `startedTodayTasks()` 按 `startedAt` 的本地日期筛出今天已开始且未完成的任务，供收件箱提醒条使用
 

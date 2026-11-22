@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../../types'
-import { buildDayBlocks, defaultStart, isTaskActiveOn, taskTimeRange } from '../schedule'
+import { buildDayBlocks, calendarPlacements, calendarSortTime, defaultStart, isTaskActiveOn, taskTimeRange } from '../schedule'
 import { makeWorkspace } from './fixtures'
 
 const base = makeWorkspace().tasks[0]
@@ -89,5 +89,29 @@ describe('任务开始时间', () => {
         '2026-11-20',
       ),
     ).toBe(false)
+  })
+
+  it('跨天任务在开始日和结束日各出现一次，并带标记', () => {
+    const multi = task({
+      startDate: '2026-11-20',
+      startTime: '15:00',
+      dueDate: '2026-11-22',
+      dueTime: '11:00',
+    })
+    expect(calendarPlacements(multi)).toEqual([
+      { date: '2026-11-20', marker: 'start' },
+      { date: '2026-11-22', marker: 'end' },
+    ])
+    expect(calendarSortTime(multi, 'start')).toBe('15:00')
+    expect(calendarSortTime(multi, 'end')).toBe('11:00')
+
+    const sameDay = task({
+      startDate: '2026-11-20',
+      startTime: '09:00',
+      dueDate: '2026-11-20',
+      dueTime: '17:30',
+    })
+    expect(calendarPlacements(sameDay)).toEqual([{ date: '2026-11-20', marker: null }])
+    expect(calendarSortTime(sameDay, null)).toBe('09:00')
   })
 })

@@ -4,7 +4,7 @@ import { PRIORITY_COLOR, WEEKDAYS } from '../lib/constants'
 import { addDaysISO, formatMonthTitle, fromISODate, monthGrid, toISODate, todayISO } from '../lib/dates'
 import { projectedOccurrences } from '../lib/recurrence'
 import { repeatSummary } from '../lib/repeat'
-import { buildDayBlocks } from '../lib/schedule'
+import { buildDayBlocks, calendarPlacements, calendarSortTime, calendarTimeLabel, type CalendarMarker } from '../lib/schedule'
 import { sortedColumns, unscheduledCount } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Task } from '../types'
@@ -13,6 +13,8 @@ interface CalendarItem {
   task: Task
   projected: boolean
   summary: string
+  /** 跨天任务在开始日/结束日的标记 */
+  marker: CalendarMarker
 }
 
 const DAY_HOURS = [8, 10, 12, 14, 16, 18]
@@ -65,6 +67,21 @@ function DayTimeline({
             const height = ((block.endMin - block.startMin) / 600) * 100
             const left = (block.column / block.columns) * 100
             const width = 100 / block.columns
+            const marker = block.crossDay
+              ? block.task.startDate === date
+                ? 'start'
+                : block.task.dueDate === date
+                  ? 'end'
+                  : 'span'
+              : null
+            const markerText =
+              marker === 'start'
+                ? '开始'
+                : marker === 'end'
+                  ? '结束'
+                  : marker === 'span'
+                    ? '跨天'
+                    : null
             return (
               <button
                 key={block.task.id}
@@ -81,8 +98,8 @@ function DayTimeline({
                 title={`${block.task.title} · ${block.startLabel}–${block.endLabel}`}
               >
                 <span className="day-block-time">
+                  {markerText && <em className={`day-block-mark ${marker}`}>{markerText}</em>}
                   {block.startLabel}–{block.endLabel}
-                  {block.crossDay ? ' · 跨天' : ''}
                 </span>
                 <span className="day-block-title">{block.task.title}</span>
               </button>
@@ -118,28 +135,37 @@ export function CalendarView({ projectId }: { projectId: string }) {
   const byDate = useMemo(() => {
     const map = new Map<string, CalendarItem[]>()
     for (const task of ws.tasks) {
-      if (task.projectId !== projectId || !task.dueDate) continue
-      const list = map.get(task.dueDate) ?? []
-      list.push({ task, projected: false, summary: '' })
-      map.set(task.dueDate, list)
+      if (task.projectId !== projectId) continue
+      for (const placement of calendarPlacements(task)) {
+        const list = map.get(placement.date) ?? []
+        list.push({ task, projected: false, summary: '', marker: placement.marker })
+        map.set(placement.date, list)
+      }
     }
 
     const start = cells[0] ? toISODate(cells[0]) : today
     const end = cells[cells.length - 1] ? toISODate(cells[cells.length - 1]) : today
     for (const occurrence of projectedOccurrences(ws, projectId, start, end, today)) {
       const list = map.get(occurrence.date) ?? []
-      list.push({ task: occurrence.task, projected: true, summary: occurrence.summary })
+      list.push({ task: occurrence.task, projected: true, summary: occurrence.summary, marker: null })
       map.set(occurrence.date, list)
     }
 
     for (const list of map.values()) {
-      list.sort(
-        (a, b) =>
+      list.sort((a, b) => {
+        const ta = a.projected
+          ? (a.task.dueTime ?? '99:99')
+          : calendarSortTime(a.task, a.marker)
+        const tb = b.projected
+          ? (b.task.dueTime ?? '99:99')
+          : calendarSortTime(b.task, b.marker)
+        if (ta !== tb) return ta.localeCompare(tb)
+        return (
           Number(a.projected) - Number(b.projected) ||
           Number(Boolean(a.task.completedAt)) - Number(Boolean(b.task.completedAt)) ||
-          (a.task.dueTime ?? '99:99').localeCompare(b.task.dueTime ?? '99:99') ||
-          b.task.priority - a.task.priority,
-      )
+          b.task.priority - a.task.priority
+        )
+      })
     }
     return map
   }, [ws, projectId, cells, today])
@@ -234,31 +260,41 @@ export function CalendarView({ projectId }: { projectId: string }) {
                     </button>
                   </div>
                   <div className="cal-tasks">
-                    {list.slice(0, 3).map((item) => (
-                      <button
-                        key={`${item.task.id}-${item.projected ? 'p' : 'r'}`}
-                        type="button"
-                        className={`cal-chip${item.projected ? ' projected' : ''}${
-                          !item.projected && item.task.completedAt ? ' done' : ''
-                        }`}
-                        style={{ borderLeftColor: PRIORITY_COLOR[item.task.priority] }}
-                        onClick={() => openDrawer(item.task.id)}
-                        title={
-                          item.projected
-                            ? `重复任务 · ${item.summary}（当前 ${item.task.dueDate ?? ''}）`
-                            : item.task.dueTime
-                              ? `${item.task.dueTime} ${item.task.title}`
-                              : item.task.title
-                        }
-                      >
-                        {item.projected ? (
-                          <em className="cal-chip-repeat">↻</em>
-                        ) : (
-                          item.task.dueTime && <em className="cal-chip-time">{item.task.dueTime}</em>
-                        )}
-                        {item.task.title}
-                      </button>
-                    ))}
+                    {list.slice(0, 3).map((item) => {
+                      const markerText =
+                        item.marker === 'start' ? '开始' : item.marker === 'end' ? '结束' : null
+                      const time = item.projected
+                        ? null
+                        : calendarTimeLabel(item.task, item.marker)
+                      return (
+                        <button
+                          key={`${item.task.id}-${item.projected ? 'p' : 'r'}-${item.marker ?? 'one'}`}
+                          type="button"
+                          className={`cal-chip${item.projected ? ' projected' : ''}${
+                            !item.projected && item.task.completedAt ? ' done' : ''
+                          }`}
+                          style={{ borderLeftColor: PRIORITY_COLOR[item.task.priority] }}
+                          onClick={() => openDrawer(item.task.id)}
+                          title={
+                            item.projected
+                              ? `重复任务 · ${item.summary}（当前 ${item.task.dueDate ?? ''}）`
+                              : `${markerText ? `${markerText} ` : ''}${time ?? ''} ${item.task.title}`.trim()
+                          }
+                        >
+                          {item.projected ? (
+                            <em className="cal-chip-repeat">↻</em>
+                          ) : (
+                            <>
+                              {markerText && (
+                                <em className={`cal-chip-mark ${item.marker}`}>{markerText}</em>
+                              )}
+                              {time && <em className="cal-chip-time">{time}</em>}
+                            </>
+                          )}
+                          {item.task.title}
+                        </button>
+                      )
+                    })}
                     {list.length > 3 && (
                       <button type="button" className="cal-more" onClick={() => setExpanded(iso)}>
                         +{list.length - 3} 更多
@@ -292,27 +328,39 @@ export function CalendarView({ projectId }: { projectId: string }) {
               </button>
             </header>
             <div className="day-list">
-              {expandedItems.map((item) => (
-                <button
-                  key={`${item.task.id}-${item.projected ? 'p' : 'r'}`}
-                  type="button"
-                  className={`day-row${item.projected ? ' projected' : ''}${
-                    !item.projected && item.task.completedAt ? ' done' : ''
-                  }`}
-                  onClick={() => {
-                    setExpanded(null)
-                    openDrawer(item.task.id)
-                  }}
-                >
-                  <i style={{ background: PRIORITY_COLOR[item.task.priority] }} />
-                  {item.projected ? (
-                    <em className="day-row-time">↻ {repeatSummary(item.task.repeat)}</em>
-                  ) : (
-                    item.task.dueTime && <em className="day-row-time">{item.task.dueTime}</em>
-                  )}
-                  <span>{item.task.title}</span>
-                </button>
-              ))}
+              {expandedItems.map((item) => {
+                const markerText =
+                  item.marker === 'start' ? '开始' : item.marker === 'end' ? '结束' : null
+                const time = item.projected
+                  ? item.task.dueTime
+                  : calendarTimeLabel(item.task, item.marker)
+                return (
+                  <button
+                    key={`${item.task.id}-${item.projected ? 'p' : 'r'}-${item.marker ?? 'one'}`}
+                    type="button"
+                    className={`day-row${item.projected ? ' projected' : ''}${
+                      !item.projected && item.task.completedAt ? ' done' : ''
+                    }`}
+                    onClick={() => {
+                      setExpanded(null)
+                      openDrawer(item.task.id)
+                    }}
+                  >
+                    <i style={{ background: PRIORITY_COLOR[item.task.priority] }} />
+                    {item.projected ? (
+                      <em className="day-row-time">↻ {repeatSummary(item.task.repeat)}</em>
+                    ) : (
+                      <>
+                        {markerText && (
+                          <em className={`day-row-mark ${item.marker}`}>{markerText}</em>
+                        )}
+                        {time && <em className="day-row-time">{time}</em>}
+                      </>
+                    )}
+                    <span>{item.task.title}</span>
+                  </button>
+                )
+              })}
             </div>
           </div>
         </>
