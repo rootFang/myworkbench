@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { PROJECT_COLORS, TAG_COLORS } from '../lib/constants'
+import { PROJECT_COLORS, TAG_COLORS, DEFAULT_DUE_TIME } from '../lib/constants'
 import { ensureColumns, syncDueColumns, syncStartedColumns } from '../lib/columns'
 import { todayISO, toISODate } from '../lib/dates'
 import { uid } from '../lib/id'
@@ -12,6 +12,7 @@ import {
   weekdayOf,
 } from '../lib/repeat'
 import { createSeedWorkspace, emptyWorkspace } from '../lib/seed'
+import { defaultDue, defaultStart } from '../lib/schedule'
 import type {
   DayKind,
   Issue,
@@ -123,10 +124,10 @@ interface WorkspaceStore {
   activeSmart: SmartView | null
   activeModule: 'timesheet' | 'report' | null
   drawerTaskId: string | null
+  /** 新建任务时，右侧任务抽屉里的临时草稿；保存后才写入 tasks */
+  newTaskDraft: Task | null
   /** 新建任务抽屉的目标列 */
   composerColumnId: string | null
-  /** 新建任务抽屉预填的截止日期（日历点某天创建时使用） */
-  composerDueDate: string | null
   /** 正在哪个项目里新建关键节点 */
   milestoneComposerProjectId: string | null
   /** 正在哪个项目里记录遗留问题 */
@@ -219,6 +220,8 @@ interface WorkspaceStore {
   closeDrawer: () => void
   openComposer: (columnId: string, dueDate?: string | null) => void
   closeComposer: () => void
+  /** 把新建任务抽屉里的草稿正式写入看板 */
+  createTaskFromDraft: (draft: Task) => boolean
   openMilestoneComposer: (projectId: string) => void
   closeMilestoneComposer: () => void
   openIssueComposer: (projectId: string) => void
@@ -248,8 +251,8 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     activeSmart: null,
     activeModule: null,
     drawerTaskId: null,
+    newTaskDraft: null,
     composerColumnId: null,
-    composerDueDate: null,
     milestoneComposerProjectId: null,
     issueComposerProjectId: null,
     settingsOpen: false,
@@ -1136,15 +1139,85 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     },
 
     openDrawer: (taskId) => set({ drawerTaskId: taskId }),
-    closeDrawer: () => set({ drawerTaskId: null }),
-    openComposer: (columnId, dueDate = null) =>
+    closeDrawer: () =>
       set({
+        drawerTaskId: null,
+        newTaskDraft: null,
+        composerColumnId: null,
+      }),
+    openComposer: (columnId, dueDate = null) => {
+      const ws = get().ws
+      const column = ws.columns.find((c) => c.id === columnId)
+      if (!column) return
+      const due = dueDate ? { date: dueDate, time: DEFAULT_DUE_TIME } : defaultDue()
+      const start = defaultStart(due.date)
+      const now = nowISO()
+      const draft: Task = {
+        id: uid('t'),
+        projectId: column.projectId,
+        columnId,
+        title: '',
+        notes: '',
+        outcome: '',
+        order: 0,
+        priority: 0,
+        tagIds: [],
+        startDate: start.date,
+        startTime: start.time,
+        startedAt: null,
+        dueDate: due.date,
+        dueTime: due.time,
+        createdAt: now,
+        updatedAt: now,
+        completedAt: null,
+        repeat: null,
+        seriesId: null,
+      }
+      set({
+        drawerTaskId: draft.id,
+        newTaskDraft: draft,
         composerColumnId: columnId,
-        composerDueDate: dueDate,
         milestoneComposerProjectId: null,
         issueComposerProjectId: null,
+      })
+    },
+    closeComposer: () =>
+      set({
+        composerColumnId: null,
+        newTaskDraft: null,
+        drawerTaskId: null,
       }),
-    closeComposer: () => set({ composerColumnId: null, composerDueDate: null }),
+    createTaskFromDraft: (draft) => {
+      const title = draft.title.trim()
+      if (!title) return false
+      const ws = get().ws
+      const column = ws.columns.find((c) => c.id === draft.columnId)
+      if (!column) return false
+      const now = nowISO()
+      const task: Task = {
+        ...draft,
+        id: draft.id,
+        projectId: column.projectId,
+        title,
+        notes: draft.notes,
+        outcome: draft.outcome,
+        order: nextOrder(ws.tasks.filter((t) => t.columnId === draft.columnId)),
+        createdAt: now,
+        updatedAt: now,
+        startTime: draft.startDate ? draft.startTime : null,
+        completedAt: column.isDone ? now : null,
+        repeat: column.isDone ? null : draft.repeat,
+        seriesId: !column.isDone && draft.repeat ? draft.id : null,
+      }
+      commit(syncDueColumns({ ...ws, tasks: [...ws.tasks, task] }))
+      get().syncStartedTasks(true)
+      set({
+        drawerTaskId: null,
+        newTaskDraft: null,
+        composerColumnId: null,
+      })
+      return true
+    },
     openMilestoneComposer: (projectId) =>
       set({
         milestoneComposerProjectId: projectId,

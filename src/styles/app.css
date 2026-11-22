@@ -2601,12 +2601,6 @@ html[data-theme='dark'] .task-composer {
   background: var(--danger-soft);
   color: var(--danger);
 }
-
-.create-hint {
-  color: var(--text-faint);
-  font-size: 11px;
-  line-height: 1.5;
-}
 /* 重复规则 */
 
 .repeat-freq {

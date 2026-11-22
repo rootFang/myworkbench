@@ -16,11 +16,15 @@ function sameTags(a: string[], b: string[]): boolean {
 }
 
 function DrawerInner({ taskId }: { taskId: string }) {
-  const task = useStore((s) => s.ws.tasks.find((t) => t.id === taskId))
+  const storedTask = useStore((s) => s.ws.tasks.find((t) => t.id === taskId))
+  const draft = useStore((s) => s.newTaskDraft)
+  const isNew = Boolean(draft && draft.id === taskId)
+  const task = isNew ? draft : storedTask
   const ws = useStore((s) => s.ws)
   const updateTask = useStore((s) => s.updateTask)
   const moveTask = useStore((s) => s.moveTask)
   const deleteTask = useStore((s) => s.deleteTask)
+  const createTaskFromDraft = useStore((s) => s.createTaskFromDraft)
   const closeDrawer = useStore((s) => s.closeDrawer)
   const askConfirm = useStore((s) => s.askConfirm)
   const titleRef = useRef<HTMLTextAreaElement>(null)
@@ -37,27 +41,30 @@ function DrawerInner({ taskId }: { taskId: string }) {
   const [tagIds, setTagIds] = useState<string[]>(task?.tagIds ?? [])
   const [repeat, setRepeat] = useState<RepeatRule | null>(task?.repeat ?? null)
 
-  // 新建的占位任务：打开时直接全选标题，方便覆盖输入
+  // 新建任务时直接聚焦标题；旧的占位任务打开时全选
   useEffect(() => {
-    if (task?.title === '新任务' && titleRef.current) {
+    if (!titleRef.current) return
+    if (isNew || task?.title === '新任务') {
       titleRef.current.focus()
-      titleRef.current.select()
+      if (!isNew) titleRef.current.select()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const dirty = task
-    ? title.trim() !== task.title ||
-      notes !== task.notes ||
-      outcome !== task.outcome ||
-      priority !== task.priority ||
-      startDate !== task.startDate ||
-      startTime !== task.startTime ||
-      dueDate !== task.dueDate ||
-      dueTime !== task.dueTime ||
-      columnId !== task.columnId ||
-      !repeatEquals(repeat, task.repeat) ||
-      !sameTags(tagIds, task.tagIds)
+    ? isNew
+      ? title.trim().length > 0
+      : title.trim() !== task.title ||
+        notes !== task.notes ||
+        outcome !== task.outcome ||
+        priority !== task.priority ||
+        startDate !== task.startDate ||
+        startTime !== task.startTime ||
+        dueDate !== task.dueDate ||
+        dueTime !== task.dueTime ||
+        columnId !== task.columnId ||
+        !repeatEquals(repeat, task.repeat) ||
+        !sameTags(tagIds, task.tagIds)
     : false
 
   const columns = task ? sortedColumns(ws, task.projectId) : []
@@ -84,6 +91,24 @@ function DrawerInner({ taskId }: { taskId: string }) {
 
   const save = () => {
     if (!task || !title.trim()) return
+    if (isNew) {
+      const ok = createTaskFromDraft({
+        ...task,
+        title: title.trim(),
+        notes,
+        outcome,
+        priority,
+        startDate,
+        startTime: startDate ? (startTime ?? '09:00') : null,
+        dueDate,
+        dueTime: dueDate ? dueTime : null,
+        columnId,
+        tagIds,
+        repeat,
+      })
+      if (ok) closeDrawer()
+      return
+    }
     const current = useStore.getState().ws
     const latest = current.tasks.find((t) => t.id === task.id)
     if (!latest) {
@@ -147,7 +172,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
       <aside className="drawer" role="dialog" aria-label="任务详情">
         <header className="drawer-head">
           <div className="drawer-head-left">
-            <span className="drawer-kicker">任务详情</span>
+            <span className="drawer-kicker">{isNew ? '新建任务' : '任务详情'}</span>
             {dirty && <span className="drawer-unsaved">未保存</span>}
           </div>
           <button type="button" className="icon-btn" onClick={requestClose} aria-label="关闭">
@@ -158,7 +183,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
         <div className="drawer-body">
           <textarea
             ref={titleRef}
-            className={`drawer-title${done ? ' is-done' : ''}`}
+            className={`drawer-title${done && !isNew ? ' is-done' : ''}`}
             rows={2}
             placeholder="任务名称"
             aria-label="任务名称"
@@ -166,16 +191,18 @@ function DrawerInner({ taskId }: { taskId: string }) {
             onChange={(event) => setTitle(event.target.value)}
           />
 
-          <button
-            type="button"
-            className={`drawer-done${done ? ' on' : ''}`}
-            onClick={toggleDone}
-            disabled={!canToggleDone}
-            title={canToggleDone ? undefined : '项目没有完成列'}
-          >
-            <span className="done-box">{done ? '✓' : ''}</span>
-            {done ? '已完成，点击取消' : '标记为完成'}
-          </button>
+          {!isNew && (
+            <button
+              type="button"
+              className={`drawer-done${done ? ' on' : ''}`}
+              onClick={toggleDone}
+              disabled={!canToggleDone}
+              title={canToggleDone ? undefined : '项目没有完成列'}
+            >
+              <span className="done-box">{done ? '✓' : ''}</span>
+              {done ? '已完成，点击取消' : '标记为完成'}
+            </button>
+          )}
 
           <label className="field">
             <span className="field-label">状态</span>
@@ -280,28 +307,36 @@ function DrawerInner({ taskId }: { taskId: string }) {
                 计划开始：{task.startDate} {task.startTime ?? ''}
               </div>
             )}
-            <div>创建于 {formatTime(task.createdAt)}</div>
-            <div>更新于 {formatTime(task.updatedAt)}</div>
-            {task.completedAt && <div>完成于 {formatTime(task.completedAt)}</div>}
+            {isNew ? (
+              <div>创建后写入看板，开始时间到点会自动进入进行中</div>
+            ) : (
+              <>
+                <div>创建于 {formatTime(task.createdAt)}</div>
+                <div>更新于 {formatTime(task.updatedAt)}</div>
+                {task.completedAt && <div>完成于 {formatTime(task.completedAt)}</div>}
+              </>
+            )}
           </div>
         </div>
 
         <footer className="drawer-foot">
-          <button
-            type="button"
-            className="btn danger-ghost"
-            onClick={() =>
-              askConfirm({
-                title: '删除任务？',
-                message: `「${task.title || '未命名任务'}」将被永久删除。`,
-                confirmText: '删除任务',
-                danger: true,
-                onConfirm: () => deleteTask(task.id),
-              })
-            }
-          >
-            删除任务
-          </button>
+          {!isNew && (
+            <button
+              type="button"
+              className="btn danger-ghost"
+              onClick={() =>
+                askConfirm({
+                  title: '删除任务？',
+                  message: `「${task.title || '未命名任务'}」将被永久删除。`,
+                  confirmText: '删除任务',
+                  danger: true,
+                  onConfirm: () => deleteTask(task.id),
+                })
+              }
+            >
+              删除任务
+            </button>
+          )}
 
           <div className="drawer-foot-actions">
             <button type="button" className="btn ghost" onClick={requestClose}>
@@ -313,7 +348,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
               onClick={save}
               disabled={!dirty || !title.trim()}
             >
-              保存
+              {isNew ? '创建任务' : '保存'}
             </button>
           </div>
         </footer>

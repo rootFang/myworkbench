@@ -130,6 +130,38 @@ describe('workspace store', () => {
     expect(task(id)?.startedAt).toBeNull()
   })
 
+  it('新建任务抽屉先建草稿，保存后才写入看板', () => {
+    const before = state().ws.tasks.length
+    state().openComposer('c1', '2099-01-05')
+    const draft = state().newTaskDraft
+    expect(draft).not.toBeNull()
+    expect(state().drawerTaskId).toBe(draft?.id)
+    expect(state().ws.tasks).toHaveLength(before)
+
+    const ok = state().createTaskFromDraft({
+      ...(draft as NonNullable<typeof draft>),
+      title: '抽屉任务',
+      notes: '备注',
+    })
+    expect(ok).toBe(true)
+    expect(state().ws.tasks).toHaveLength(before + 1)
+    const created = state().ws.tasks.at(-1)
+    expect(created?.title).toBe('抽屉任务')
+    expect(created?.notes).toBe('备注')
+    expect(created?.columnId).toBe('c1')
+    expect(state().drawerTaskId).toBeNull()
+    expect(state().newTaskDraft).toBeNull()
+  })
+
+  it('关闭新建任务抽屉不会留下草稿', () => {
+    const before = state().ws.tasks.length
+    state().openComposer('c1')
+    state().closeDrawer()
+    expect(state().ws.tasks).toHaveLength(before)
+    expect(state().newTaskDraft).toBeNull()
+    expect(state().drawerTaskId).toBeNull()
+  })
+
   it('空标题不创建任务', () => {
     expect(state().addTask('c1', '   ')).toBeNull()
   })
