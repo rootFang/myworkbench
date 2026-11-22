@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../../types'
-import { buildDayBlocks, calendarPlacements, calendarSortTime, defaultStart, isTaskActiveOn, taskTimeRange } from '../schedule'
+import {
+  buildDayBlocks,
+  calendarPlacements,
+  calendarSortTime,
+  defaultStart,
+  isDueBeforeStart,
+  isTaskActiveOn,
+  startNow,
+  taskTimeRange,
+} from '../schedule'
 import { makeWorkspace } from './fixtures'
 
 const base = makeWorkspace().tasks[0]
@@ -15,6 +24,13 @@ describe('任务开始时间', () => {
   it('默认开始取截止日 09:00；已过则取当前时间', () => {
     expect(defaultStart('2026-11-21', NOW)).toEqual({ date: '2026-11-21', time: '09:00' })
     expect(defaultStart('2026-11-20', NOW)).toEqual({ date: '2026-11-20', time: '10:30' })
+  })
+
+  it('默认开始取当前日期时间，截止不能早于开始', () => {
+    expect(startNow(NOW)).toEqual({ date: '2026-11-20', time: '10:30' })
+    expect(isDueBeforeStart('2026-11-20', '10:30', '2026-11-20', '10:00')).toBe(true)
+    expect(isDueBeforeStart('2026-11-20', '10:30', '2026-11-20', '10:30')).toBe(false)
+    expect(isDueBeforeStart('2026-11-20', '10:30', '2026-11-21', '09:00')).toBe(false)
   })
 
   it('跨天任务的起止区间会跨到第二天', () => {
@@ -112,6 +128,6 @@ describe('任务开始时间', () => {
       dueTime: '17:30',
     })
     expect(calendarPlacements(sameDay)).toEqual([{ date: '2026-11-20', marker: null }])
-    expect(calendarSortTime(sameDay, null)).toBe('09:00')
+    expect(calendarSortTime(sameDay, null)).toBe('17:30')
   })
 })

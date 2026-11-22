@@ -2117,6 +2117,19 @@ html[data-theme='dark'] .task-card:hover {
   border-top: 1px solid var(--border);
 }
 
+.drawer-foot-left {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-error {
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
 .drawer-foot-actions {
   display: flex;
   gap: 8px;

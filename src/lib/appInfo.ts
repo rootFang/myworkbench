@@ -1,8 +1,10 @@
-export const APP_VERSION = '0.5.1'
+export const APP_VERSION = '0.5.2'
 export const RELEASE_DATE = '2026-11-22'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '新建任务默认开始时间改为当前日期和时间；截止时间早于开始时间时不允许创建',
+  '日历非跨天任务和周期任务只显示截止时间，并严格按显示时间从上到下排序',
   '新建任务统一复用任务详情抽屉，移除列内快捷小窗口；从日历加任务也会打开同一窗口并预填日期',
   '新增任务开始日期与开始时间；到点自动从「待办」进入「进行中」',
   '任务开始时弹出 toast，并在收件箱顶部保留「今天已开始」提醒条',

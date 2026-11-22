@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.5.1 · 2026-11-22 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.5.2 · 2026-11-22 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -469,7 +469,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 问题标题带模块前缀（`【模块】问题描述`），在保持 8 列布局的同时把模块带进周报
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.5.1、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.5.2、发布日期、更新内容
 
 ### 6.15 日视图与工作时段
 
@@ -478,7 +478,8 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 重叠任务按贪心列分配并排显示；`startMin` / `endMin` 是距 08:00 的分钟数，前端按百分比定位
 - `CalendarView` 增加「月 / 日」切换；月视图保留 42 格，日视图按小时轴渲染；点日期数字可进入当天日视图
 - `calendarPlacements()` 让跨天任务同时落到开始日和结束日，分别标 `start` / `end`；同一天只落一次
-- 格子内排序用 `calendarSortTime()`：开始日取开始时间、结束日取结束时间、单日任务优先开始时间；日视图块按 `startMin` 排序
+- 格子时间显示：开始日取开始时间；结束日、非跨天任务和周期预告都取截止时间
+- 格子内排序用 `calendarSortTime()`，与显示的时间一致：开始日取开始时间，其余取截止时间；日视图块按 `startMin` 排序
 - 「今天」视图用 `isTaskActiveOn()`：截止日 ≤ 今天，或已经开始且截止日不早于今天，跨天任务每天都会出现
 - `startedTodayTasks()` 按 `startedAt` 的本地日期筛出今天已开始且未完成的任务，供收件箱提醒条使用
 
@@ -511,7 +512,8 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 顶栏 `+` 和列头 `+` 不再在列内展开表单，统一打开右侧 `TaskDrawer`；新建时用 `newTaskDraft` 提供临时 Task
 - 新建模式复用详情的全部字段：名称、状态列、优先级、开始/截止日期时间、重复、标签、备注、成果
 - 新建时隐藏「标记为完成」和「删除任务」；标题行显示「新建任务」，主按钮变为「创建任务」
-- 默认截止时间为今天 17:30（已过则明天 17:30）；默认开始为截止日 09:00，若已过则取当前时间
+- 默认开始为当前日期和当前时刻；默认截止为今天 17:30（已过则明天 17:30）
+- 保存前校验：开始/截止必填，且 `isDueBeforeStart()` 为真时提示「截止时间不能早于开始时间」
 - 日历格子的 `+` 也打开同一抽屉，通过 `openComposer(columnId, dueDate)` 预填选中日期
 - 草稿不写入 `tasks`；保存时 `createTaskFromDraft` 才落库并同步自动流转，取消/关闭直接丢弃草稿
 
@@ -554,8 +556,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.5.1_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.5.1.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.5.2_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.5.2.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -657,4 +659,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.5.1 · 技术方案 · 2026-11-22*
+*Workbench 0.5.2 · 技术方案 · 2026-11-22*

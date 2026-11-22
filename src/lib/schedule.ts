@@ -40,6 +40,22 @@ export function defaultDue(now = new Date()): StartDefault {
   return { date: today, time: DEFAULT_DUE_TIME }
 }
 
+/** 新建任务的默认开始时间：当前日期和当前时刻。 */
+export function startNow(now = new Date()): StartDefault {
+  return { date: toISODate(now), time: format(now, 'HH:mm') }
+}
+
+/** 截止日期时间是否早于开始日期时间；缺少任一端时不做限制。 */
+export function isDueBeforeStart(
+  startDate: string | null,
+  startTime: string | null,
+  dueDate: string | null,
+  dueTime: string | null,
+): boolean {
+  if (!startDate || !startTime || !dueDate || !dueTime) return false
+  return at(dueDate, dueTime).getTime() < at(startDate, startTime).getTime()
+}
+
 function at(dateISO: string, time: string): Date {
   const [year, month, day] = dateISO.split('-').map(Number)
   const [hour, minute] = time.split(':').map(Number)
@@ -185,15 +201,14 @@ export function calendarPlacements(task: Task): CalendarPlacement[] {
 /** 某一天格子里这条任务用来排序的时间。 */
 export function calendarSortTime(task: Task, marker: CalendarMarker): string {
   if (marker === 'start') return task.startTime ?? '99:99'
-  if (marker === 'end') return task.dueTime ?? '99:99'
-  return task.startTime ?? task.dueTime ?? '99:99'
+  // 非跨天任务和周期任务都显示截止时间，排序也用截止时间
+  return task.dueTime ?? '99:99'
 }
 
 /** 某一天格子里显示的时间标签。 */
 export function calendarTimeLabel(task: Task, marker: CalendarMarker): string | null {
   if (marker === 'start') return task.startTime
-  if (marker === 'end') return task.dueTime
-  return task.startTime ?? task.dueTime
+  return task.dueTime
 }
 
 /** 今天/某天是否会进行这个任务：已开始且未结束的任务会在每一天出现。 */

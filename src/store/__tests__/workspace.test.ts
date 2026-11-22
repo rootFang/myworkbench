@@ -135,6 +135,8 @@ describe('workspace store', () => {
     state().openComposer('c1', '2099-01-05')
     const draft = state().newTaskDraft
     expect(draft).not.toBeNull()
+    expect(draft?.startDate).toBe(todayISO())
+    expect(draft?.startTime).toMatch(/^\d{2}:\d{2}$/)
     expect(state().drawerTaskId).toBe(draft?.id)
     expect(state().ws.tasks).toHaveLength(before)
 
@@ -148,9 +150,27 @@ describe('workspace store', () => {
     const created = state().ws.tasks.at(-1)
     expect(created?.title).toBe('抽屉任务')
     expect(created?.notes).toBe('备注')
-    expect(created?.columnId).toBe('c1')
+    expect(created?.columnId).toBe('c2')
+    expect(created?.startedAt).not.toBeNull()
     expect(state().drawerTaskId).toBeNull()
     expect(state().newTaskDraft).toBeNull()
+  })
+
+  it('截止时间早于开始时间时拒绝创建', () => {
+    const before = state().ws.tasks.length
+    state().openComposer('c1', '2099-01-05')
+    const draft = state().newTaskDraft!
+    const ok = state().createTaskFromDraft({
+      ...draft,
+      title: '时间反了',
+      startDate: '2099-01-05',
+      startTime: '10:00',
+      dueDate: '2099-01-05',
+      dueTime: '09:00',
+    })
+    expect(ok).toBe(false)
+    expect(state().ws.tasks).toHaveLength(before)
+    state().closeDrawer()
   })
 
   it('关闭新建任务抽屉不会留下草稿', () => {

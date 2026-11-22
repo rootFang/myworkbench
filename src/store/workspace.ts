@@ -12,7 +12,7 @@ import {
   weekdayOf,
 } from '../lib/repeat'
 import { createSeedWorkspace, emptyWorkspace } from '../lib/seed'
-import { defaultDue, defaultStart } from '../lib/schedule'
+import { defaultDue, isDueBeforeStart, startNow } from '../lib/schedule'
 import type {
   DayKind,
   Issue,
@@ -1150,7 +1150,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const column = ws.columns.find((c) => c.id === columnId)
       if (!column) return
       const due = dueDate ? { date: dueDate, time: DEFAULT_DUE_TIME } : defaultDue()
-      const start = defaultStart(due.date)
+      const start = startNow()
       const now = nowISO()
       const draft: Task = {
         id: uid('t'),
@@ -1190,6 +1190,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     createTaskFromDraft: (draft) => {
       const title = draft.title.trim()
       if (!title) return false
+      if (isDueBeforeStart(draft.startDate, draft.startTime, draft.dueDate, draft.dueTime)) {
+        return false
+      }
       const ws = get().ws
       const column = ws.columns.find((c) => c.id === draft.columnId)
       if (!column) return false

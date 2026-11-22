@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { useEffect, useRef, useState } from 'react'
 import { todayISO } from '../lib/dates'
 import { repeatEquals, weekdayOf } from '../lib/repeat'
+import { isDueBeforeStart } from '../lib/schedule'
 import { sortedColumns } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Priority, RepeatRule } from '../types'
@@ -40,6 +41,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
   const [columnId, setColumnId] = useState(task?.columnId ?? '')
   const [tagIds, setTagIds] = useState<string[]>(task?.tagIds ?? [])
   const [repeat, setRepeat] = useState<RepeatRule | null>(task?.repeat ?? null)
+  const [error, setError] = useState<string | null>(null)
 
   // 新建任务时直接聚焦标题；旧的占位任务打开时全选
   useEffect(() => {
@@ -91,6 +93,19 @@ function DrawerInner({ taskId }: { taskId: string }) {
 
   const save = () => {
     if (!task || !title.trim()) return
+    setError(null)
+    if (isNew && (!startDate || !startTime)) {
+      setError('请选择开始时间')
+      return
+    }
+    if (isNew && (!dueDate || !dueTime)) {
+      setError('请选择截止时间')
+      return
+    }
+    if (isDueBeforeStart(startDate, startTime, dueDate, dueTime)) {
+      setError('截止时间不能早于开始时间')
+      return
+    }
     if (isNew) {
       const ok = createTaskFromDraft({
         ...task,
@@ -226,6 +241,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
               date={startDate}
               time={startTime}
               onChange={(patch) => {
+                setError(null)
                 if (patch.dueDate !== undefined) {
                   setStartDate(patch.dueDate)
                   if (patch.dueDate && !startTime) setStartTime('09:00')
@@ -241,6 +257,7 @@ function DrawerInner({ taskId }: { taskId: string }) {
               date={dueDate}
               time={dueTime}
               onChange={(patch) => {
+                setError(null)
                 if (patch.dueDate !== undefined) {
                   const nextDate = patch.dueDate
                   setDueDate(nextDate)
@@ -320,23 +337,29 @@ function DrawerInner({ taskId }: { taskId: string }) {
         </div>
 
         <footer className="drawer-foot">
-          {!isNew && (
-            <button
-              type="button"
-              className="btn danger-ghost"
-              onClick={() =>
-                askConfirm({
-                  title: '删除任务？',
-                  message: `「${task.title || '未命名任务'}」将被永久删除。`,
-                  confirmText: '删除任务',
-                  danger: true,
-                  onConfirm: () => deleteTask(task.id),
-                })
-              }
-            >
-              删除任务
-            </button>
-          )}
+          <div className="drawer-foot-left">
+            {error ? (
+              <span className="drawer-error">{error}</span>
+            ) : (
+              !isNew && (
+                <button
+                  type="button"
+                  className="btn danger-ghost"
+                  onClick={() =>
+                    askConfirm({
+                      title: '删除任务？',
+                      message: `「${task.title || '未命名任务'}」将被永久删除。`,
+                      confirmText: '删除任务',
+                      danger: true,
+                      onConfirm: () => deleteTask(task.id),
+                    })
+                  }
+                >
+                  删除任务
+                </button>
+              )
+            )}
+          </div>
 
           <div className="drawer-foot-actions">
             <button type="button" className="btn ghost" onClick={requestClose}>
