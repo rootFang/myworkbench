@@ -1,8 +1,11 @@
-export const APP_VERSION = '0.5.4'
-export const RELEASE_DATE = '2026-11-22'
+export const APP_VERSION = '0.6.0'
+export const RELEASE_DATE = '2026-12-06'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '新增全局搜索 / 命令面板：Ctrl+K 搜索任务、节点、问题，或直接执行跳转命令',
+  '新增项目「概览」页：KPI、本周重点、关键节点、风险提醒、项目动态和工作量分布',
+  '暗色主题下同步 Windows 原生标题栏颜色，顶部标题栏与主界面保持同样的黑色',
   '周期任务从开始日起展开：开始日、截止日及中间的每个周期日都会显示；不再漏掉创建当周和下一周',
   '新建任务默认开始时间改为当前日期和时间；截止时间早于开始时间时不允许创建',
   '日历非跨天任务和周期任务只显示截止时间，并严格按显示时间从上到下排序',

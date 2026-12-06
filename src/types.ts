@@ -1,5 +1,5 @@
 export type Priority = 0 | 1 | 2 | 3 // 无 / 低 / 中 / 高
-export type ViewMode = 'board' | 'list' | 'calendar' | 'milestones' | 'issues'
+export type ViewMode = 'overview' | 'board' | 'list' | 'calendar' | 'milestones' | 'issues'
 export type Theme = 'system' | 'light' | 'dark'
 export type SmartView = 'inbox' | 'today' | 'upcoming' | 'done'
 

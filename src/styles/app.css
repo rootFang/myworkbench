@@ -260,7 +260,16 @@ html[data-theme='dark'] .side-foot {
 }
 
 html[data-theme='dark'] .topbar {
-  background: rgba(28, 28, 30, 0.72);
+  background: #1c1c1e;
+}
+
+.topbar-search svg {
+  width: 16px;
+  height: 16px;
+}
+
+.topbar-search {
+  color: var(--text-muted);
 }
 
 .topbar-title {

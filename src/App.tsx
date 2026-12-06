@@ -3,11 +3,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useEffect } from 'react'
 import { BoardView } from './components/BoardView'
 import { CalendarView } from './components/CalendarView'
+import { CommandPalette } from './components/CommandPalette'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { FolderBrowser } from './components/FolderBrowser'
 import { IssuesView } from './components/IssuesView'
 import { ProjectListView, SmartListView } from './components/ListView'
 import { MilestoneView } from './components/MilestoneView'
+import { ProjectOverview } from './components/ProjectOverview'
 import { ReportView } from './components/ReportView'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
@@ -38,6 +40,7 @@ function ProjectArea({ project }: { project: Project }) {
   return (
     <div className="project-area">
       <Topbar project={project} />
+      {project.view === 'overview' && <ProjectOverview projectId={project.id} />}
       {project.view === 'board' && <BoardView projectId={project.id} />}
       {project.view === 'list' && <ProjectListView projectId={project.id} />}
       {project.view === 'calendar' && <CalendarView projectId={project.id} />}
@@ -106,13 +109,20 @@ export default function App() {
     }
   }, [syncRecurrence, syncStartedTasks])
 
-  // 主题：跟随系统时监听系统变化
+  // 主题：跟随系统时监听系统变化，并同步 Windows 原生标题栏
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
       const theme = ws.settings.theme
       const dark = theme === 'dark' || (theme === 'system' && media.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      if (isTauri) {
+        void getCurrentWindow()
+          .setTheme(theme === 'system' ? null : dark ? 'dark' : 'light')
+          .catch(() => {
+            // 旧版 WebView2 或权限未开通时忽略，标题栏保持系统默认
+          })
+      }
     }
     apply()
     media.addEventListener('change', apply)
@@ -183,6 +193,7 @@ export default function App() {
       </main>
 
       <TaskDrawer />
+      <CommandPalette />
       {settingsOpen && <SettingsDialog />}
       <ConfirmDialog />
       <FolderBrowser />

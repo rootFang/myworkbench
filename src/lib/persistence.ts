@@ -241,6 +241,7 @@ function normalize(raw: unknown): Workspace | null {
     projects: data.projects.map((project) => ({
       ...project,
       view:
+        project.view === 'overview' ||
         project.view === 'list' ||
         project.view === 'calendar' ||
         project.view === 'milestones' ||

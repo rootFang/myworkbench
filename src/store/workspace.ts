@@ -133,6 +133,8 @@ interface WorkspaceStore {
   /** 正在哪个项目里记录遗留问题 */
   issueComposerProjectId: string | null
   settingsOpen: boolean
+  /** 全局搜索/命令面板 */
+  searchOpen: boolean
   confirm: ConfirmState | null
   toast: ToastState | null
   folderView: { path: string; note?: string } | null
@@ -228,6 +230,9 @@ interface WorkspaceStore {
   closeIssueComposer: () => void
   openSettings: () => void
   closeSettings: () => void
+  openSearch: () => void
+  closeSearch: () => void
+  toggleSearch: () => void
   openFolderView: (path: string, note?: string) => void
   closeFolderView: () => void
   setTheme: (theme: Theme) => void
@@ -256,6 +261,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     milestoneComposerProjectId: null,
     issueComposerProjectId: null,
     settingsOpen: false,
+    searchOpen: false,
     confirm: null,
     toast: null,
     folderView: null,
@@ -1237,6 +1243,9 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
     closeIssueComposer: () => set({ issueComposerProjectId: null }),
     openSettings: () => set({ settingsOpen: true }),
     closeSettings: () => set({ settingsOpen: false }),
+    openSearch: () => set({ searchOpen: true }),
+    closeSearch: () => set({ searchOpen: false }),
+    toggleSearch: () => set((state) => ({ searchOpen: !state.searchOpen })),
     openFolderView: (path, note) => set({ folderView: { path, note } }),
     closeFolderView: () => set({ folderView: null }),
 

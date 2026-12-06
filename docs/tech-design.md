@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.5.4 · 2026-11-22 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.6.0 · 2026-12-06 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -105,6 +105,8 @@ src/                        前端
 │  ├─ appInfo.ts            版本、发布日期、作者、更新说明
 │  ├─ milestones.ts         节点状态、进度快照、周报切片
 │  ├─ issues.ts             问题达成状况、筛选、分组统计
+│  ├─ overview.ts           项目概览 KPI、重点任务、风险、动态、工作量
+│  ├─ search.ts             全局搜索索引与分组结果
 │  ├─ xlsx.ts               极简 xlsx 生成（ZIP + OOXML）
 │  ├─ worktime.ts           工时计算（纯函数）
 │  ├─ seed.ts               空库与示例数据
@@ -113,6 +115,8 @@ src/                        前端
 │  ├─ BoardView.tsx         看板 + 列
 │  ├─ ListView.tsx          列表 / 智能列表
 │  ├─ CalendarView.tsx      月历
+│  ├─ ProjectOverview.tsx   项目概览仪表盘
+│  ├─ CommandPalette.tsx    全局搜索 / 命令面板
 │  ├─ TaskDrawer.tsx        任务详情（草稿 + 保存）
 │  ├─ TimesheetView.tsx     工时月视图 + 打卡弹窗
 │  ├─ MilestoneView.tsx     关键节点列表、进展记录
@@ -469,7 +473,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 问题标题带模块前缀（`【模块】问题描述`），在保持 8 列布局的同时把模块带进周报
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.5.4、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.6.0、发布日期、更新内容
 
 ### 6.15 日视图与工作时段
 
@@ -484,6 +488,29 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 「今天」视图用 `isTaskActiveOn()`：截止日 ≤ 今天，或已经开始且截止日不早于今天，跨天任务每天都会出现
 - `startedTodayTasks()` 按 `startedAt` 的本地日期筛出今天已开始且未完成的任务，供收件箱提醒条使用
 
+### 6.16 项目概览
+
+- `lib/overview.ts` 是纯函数：输入 workspace + projectId + today，输出 KPI、本周重点、节点、风险、动态、工作量
+- 本周范围固定为周一到周日；KPI 区分「本周完成」和全部任务完成率
+- 重点任务排序：逾期 → 今天到期 → 本周到期 → 其他 → 未排期，再按截止时间和优先级
+- 风险由现有数据实时推导：逾期任务、延期节点、逾期未闭环问题、未排期任务；不新增数据字段
+- 动态从任务的 `createdAt` / `completedAt`、节点进展、问题进展聚合，取最近 30 天前 6 条
+- 概览页签是 `ViewMode = 'overview'`，和其他项目视图一样持久化到项目上
+
+### 6.17 全局搜索 / 命令面板
+
+- `lib/search.ts` 建内存索引：任务标题/备注/成果/标签、节点名称/交付物/进展、问题描述/模块/责任人/进展
+- 结果按任务、节点、问题分组，单类最多 5 条；空关键词不返回记录，面板显示命令
+- `CommandPalette` 负责键盘交互：`Ctrl/Cmd+K` 开关、上下选择、Enter 执行、Tab 切分类、Esc 关闭
+- 命令是前端注册表：新建任务、智能视图、项目视图、周报、工时、主题、设置
+- 搜索面板的 UI 状态放在 store 的 `searchOpen`，不写入磁盘
+
+### 6.18 原生标题栏主题
+
+- 暗色主题下通过 Tauri `getCurrentWindow().setTheme('dark')` 同步 Windows 原生标题栏
+- 需要 `core:window:allow-set-theme` 权限；主题为「跟随系统」时传 `null`，由系统决定
+- CSS 的 `.topbar` 在暗色下使用纯 `#1c1c1e`，和原生标题栏、主背景保持一致
+
 ---
 
 ## 7. 前端状态与组件
@@ -493,7 +520,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 `store/workspace.ts` 同时承载数据与动作：
 
 - 数据：`ws`
-- UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`composerColumnId`、`milestoneComposerProjectId`、`issueComposerProjectId`、`settingsOpen`、`confirm`、`toast`
+- UI：`activeProjectId`、`activeSmart`、`activeModule`、`drawerTaskId`、`composerColumnId`、`milestoneComposerProjectId`、`issueComposerProjectId`、`settingsOpen`、`searchOpen`、`confirm`、`toast`
 - 动作：项目/列/任务/节点/问题 CRUD、拖拽移动、周期规则、标签、工时打卡、周报导出、Excel 导出、导入导出、清空
 
 所有写动作走 `commit(next)`：先 `set`，再 `scheduleSave`，保证 UI 与磁盘一致。
@@ -557,8 +584,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.5.4_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.5.4.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.6.0_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.6.0.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -568,7 +595,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（15 个文件 / 135 项） | 排序、日期、智能视图、工时、周期规则、周期预告、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
+| 纯逻辑 | vitest（17 个文件 / 141 项） | 排序、日期、智能视图、工时、周期规则、周期预告、概览、搜索、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -660,4 +687,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.5.4 · 技术方案 · 2026-11-22*
+*Workbench 0.6.0 · 技术方案 · 2026-12-06*

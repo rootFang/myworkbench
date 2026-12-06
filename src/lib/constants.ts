@@ -29,6 +29,7 @@ export const SMART_ICON: Record<SmartView, string> = {
 }
 
 export const VIEW_LABEL: Record<ViewMode, string> = {
+  overview: '概览',
   board: '看板',
   list: '列表',
   calendar: '日历',

@@ -3,7 +3,7 @@ import { projectOpenCount, sortedColumns } from '../lib/selectors'
 import { useStore } from '../store/workspace'
 import type { Project, ViewMode } from '../types'
 
-const VIEWS: ViewMode[] = ['board', 'list', 'calendar', 'milestones', 'issues']
+const VIEWS: ViewMode[] = ['overview', 'board', 'list', 'calendar', 'milestones', 'issues']
 
 const THEME_ICON = { system: '◐', light: '☀', dark: '☾' } as const
 const THEME_TITLE = { system: '跟随系统', light: '亮色', dark: '暗色' } as const
@@ -15,6 +15,7 @@ export function Topbar({ project }: { project: Project }) {
   const openMilestoneComposer = useStore((s) => s.openMilestoneComposer)
   const openIssueComposer = useStore((s) => s.openIssueComposer)
   const setTheme = useStore((s) => s.setTheme)
+  const openSearch = useStore((s) => s.openSearch)
 
   const columns = sortedColumns(ws, project.id)
   const firstColumn = columns.find((c) => !c.isDone) ?? columns[0]
@@ -71,6 +72,18 @@ export function Topbar({ project }: { project: Project }) {
       </div>
 
       <div className="topbar-actions">
+        <button
+          type="button"
+          className="icon-btn topbar-search"
+          onClick={openSearch}
+          title="全局搜索（Ctrl+K）"
+          aria-label="全局搜索"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <circle cx="8.7" cy="8.7" r="5.2" />
+            <path d="m12.6 12.6 4 4" strokeLinecap="round" />
+          </svg>
+        </button>
         <button
           type="button"
           className="btn primary"
