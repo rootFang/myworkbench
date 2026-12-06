@@ -18,6 +18,7 @@ interface ViewProps {
 /** 纯展示部分，卡片与拖拽浮层共用。 */
 export function TaskCardView({ task, tags, overlay = false }: ViewProps) {
   const toggleComplete = useStore((s) => s.toggleComplete)
+  const archiveTask = useStore((s) => s.archiveTask)
   const openDrawer = useStore((s) => s.openDrawer)
   const due = dueInfo(task)
   const taskTags = tags.filter((t) => task.tagIds.includes(t.id))
@@ -63,17 +64,32 @@ export function TaskCardView({ task, tags, overlay = false }: ViewProps) {
           </div>
         )}
       </div>
-      <button
-        type="button"
-        className={`card-check${task.completedAt ? ' on' : ''}`}
-        aria-label={task.completedAt ? '标记未完成' : '标记完成'}
-        onClick={(event) => {
-          event.stopPropagation()
-          toggleComplete(task.id)
-        }}
-      >
-        {task.completedAt ? '✓' : ''}
-      </button>
+      <div className="card-side">
+        <button
+          type="button"
+          className={`card-check${task.completedAt ? ' on' : ''}`}
+          aria-label={task.completedAt ? '标记未完成' : '标记完成'}
+          onClick={(event) => {
+            event.stopPropagation()
+            toggleComplete(task.id)
+          }}
+        >
+          {task.completedAt ? '✓' : ''}
+        </button>
+        {task.completedAt && !overlay && (
+          <button
+            type="button"
+            className="card-archive"
+            title="归档这条已完成任务"
+            onClick={(event) => {
+              event.stopPropagation()
+              archiveTask(task.id)
+            }}
+          >
+            归档
+          </button>
+        )}
+      </div>
     </div>
   )
 }

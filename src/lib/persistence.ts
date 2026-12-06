@@ -269,6 +269,7 @@ function normalize(raw: unknown): Workspace | null {
       startedAt: task.startedAt ?? null,
       dueTime: task.dueTime ?? null,
       outcome: task.outcome ?? '',
+      archivedAt: task.archivedAt ?? null,
       repeat: normalizeRepeat(task.repeat),
       seriesId: task.seriesId ?? null,
     })),
@@ -283,7 +284,8 @@ function normalize(raw: unknown): Workspace | null {
         settings.lastSmartView === 'inbox' ||
         settings.lastSmartView === 'today' ||
         settings.lastSmartView === 'upcoming' ||
-        settings.lastSmartView === 'done'
+        settings.lastSmartView === 'done' ||
+        settings.lastSmartView === 'archived'
           ? settings.lastSmartView
           : null,
       sidebarCollapsed: Boolean(settings.sidebarCollapsed),

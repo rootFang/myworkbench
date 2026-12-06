@@ -4,7 +4,7 @@ import { projectOpenCount, projectRiskCount, projectTotalCount, smartCount } fro
 import { useStore } from '../store/workspace'
 import type { SmartView } from '../types'
 
-const SMART_ORDER: SmartView[] = ['inbox', 'today', 'upcoming', 'done']
+const SMART_ORDER: SmartView[] = ['inbox', 'today', 'upcoming', 'done', 'archived']
 
 export function Sidebar() {
   const ws = useStore((s) => s.ws)

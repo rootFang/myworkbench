@@ -126,7 +126,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
   const targetColumn = columns.find((c) => !c.isDone) ?? columns[0]
   const unscheduled = unscheduledCount(ws, projectId)
   const today = todayISO()
-  const projectTasks = ws.tasks.filter((task) => task.projectId === projectId)
+  const projectTasks = ws.tasks.filter((task) => task.projectId === projectId && !task.archivedAt)
 
   const cells = useMemo(
     () => monthGrid(cursor.getFullYear(), cursor.getMonth()),
@@ -136,7 +136,7 @@ export function CalendarView({ projectId }: { projectId: string }) {
   const byDate = useMemo(() => {
     const map = new Map<string, CalendarItem[]>()
     for (const task of ws.tasks) {
-      if (task.projectId !== projectId) continue
+      if (task.projectId !== projectId || task.archivedAt) continue
       for (const placement of calendarPlacements(task)) {
         const list = map.get(placement.date) ?? []
         list.push({ task, projected: false, summary: '', marker: placement.marker })

@@ -211,6 +211,8 @@ interface WorkspaceStore {
   ) => string | null
   updateTask: (taskId: string, patch: Partial<Omit<Task, 'id' | 'createdAt'>>) => void
   deleteTask: (taskId: string) => void
+  archiveTask: (taskId: string) => boolean
+  unarchiveTask: (taskId: string) => boolean
   toggleComplete: (taskId: string) => void
   moveTask: (taskId: string, columnId: string, index: number) => void
 
@@ -974,6 +976,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         createdAt: now,
         updatedAt: now,
         completedAt: column.isDone ? now : null,
+        archivedAt: null,
         repeat: column.isDone ? null : repeat,
         seriesId: !column.isDone && repeat ? id : null,
       }
@@ -997,6 +1000,13 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       const tasks = ws.tasks.map((t) => {
         if (t.id === taskId) {
           const next = { ...t, ...patch, updatedAt: stamp }
+          // 取消完成或移出完成列时，归档状态一并清除，任务回到正常工作流
+          if (next.archivedAt) {
+            const nextColumn = ws.columns.find((column) => column.id === next.columnId)
+            if (patch.completedAt === null || (patch.columnId !== undefined && !nextColumn?.isDone)) {
+              next.archivedAt = null
+            }
+          }
           // 清空日期时一并清空时间，避免留下无主的时间点
           if (patch.dueDate === null) next.dueTime = null
           if (patch.startDate === null) next.startTime = null
@@ -1031,6 +1041,34 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
       if (get().drawerTaskId === taskId) set({ drawerTaskId: null })
     },
 
+    archiveTask: (taskId) => {
+      const ws = get().ws
+      const task = ws.tasks.find((t) => t.id === taskId)
+      if (!task || !task.completedAt || task.archivedAt) return false
+      const now = nowISO()
+      commit({
+        ...ws,
+        tasks: ws.tasks.map((t) =>
+          t.id === taskId ? { ...t, archivedAt: now, updatedAt: now } : t,
+        ),
+      })
+      return true
+    },
+
+    unarchiveTask: (taskId) => {
+      const ws = get().ws
+      const task = ws.tasks.find((t) => t.id === taskId)
+      if (!task || !task.archivedAt) return false
+      const now = nowISO()
+      commit({
+        ...ws,
+        tasks: ws.tasks.map((t) =>
+          t.id === taskId ? { ...t, archivedAt: null, updatedAt: now } : t,
+        ),
+      })
+      return true
+    },
+
     toggleComplete: (taskId) => {
       const ws = get().ws
       const task = ws.tasks.find((t) => t.id === taskId)
@@ -1055,7 +1093,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
             ...ws,
             tasks: ws.tasks.map((t) =>
               t.id === taskId
-                ? { ...t, completedAt: null, updatedAt: now, columnId: target?.id ?? t.columnId, order }
+                ? { ...t, completedAt: null, archivedAt: null, updatedAt: now, columnId: target?.id ?? t.columnId, order }
                 : t,
             ),
           }),
@@ -1086,6 +1124,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
               columnId,
               order: order ?? t.order,
               completedAt: targetColumn.isDone ? t.completedAt : null,
+              archivedAt: targetColumn.isDone ? t.archivedAt : null,
             }
           }
           return order === undefined ? t : { ...t, order }
@@ -1176,6 +1215,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         createdAt: now,
         updatedAt: now,
         completedAt: null,
+        archivedAt: null,
         repeat: null,
         seriesId: null,
       }
@@ -1215,6 +1255,7 @@ export const useStore = create<WorkspaceStore>()((set, get) => {
         updatedAt: now,
         startTime: draft.startDate ? draft.startTime : null,
         completedAt: column.isDone ? now : null,
+        archivedAt: null,
         repeat: column.isDone ? null : draft.repeat,
         seriesId: !column.isDone && draft.repeat ? draft.id : null,
       }

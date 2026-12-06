@@ -1,6 +1,6 @@
 # Workbench 技术方案
 
-> 版本 0.6.0 · 2026-12-06 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
+> 版本 0.6.1 · 2026-12-06 · 面向 Windows 的本地待办 + 项目跟踪 + 工时工作台
 > 本文描述当前已实现系统的架构、数据与关键机制，并列出已知技术债与演进方向。
 
 ---
@@ -182,6 +182,7 @@ interface Task {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  archivedAt: string | null           // 已完成任务的归档时间；归档后从完成列隐藏
   repeat: RepeatRule | null           // 周期规则；同一系列共享
   seriesId: string | null             // 同一周期系列共享 ID
 }
@@ -473,7 +474,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 问题标题带模块前缀（`【模块】问题描述`），在保持 8 列布局的同时把模块带进周报
 - 导出入口：`导出 Markdown`、`导出 Excel`、`另存为…`、`打开导出位置`；移除 CSV
 - 默认目录：`settings.exportDir ?? <数据目录>/exports`；自定义目录不可写时由 Rust 导出命令回退到 `exports`，toast 提供「打开导出位置」
-- 设置页新增「导出位置」和「关于」：作者、版本 0.6.0、发布日期、更新内容
+- 设置页新增「导出位置」和「关于」：作者、版本 0.6.1、发布日期、更新内容
 
 ### 6.15 日视图与工作时段
 
@@ -494,7 +495,7 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 本周范围固定为周一到周日；KPI 区分「本周完成」和全部任务完成率
 - 重点任务排序：逾期 → 今天到期 → 本周到期 → 其他 → 未排期，再按截止时间和优先级
 - 风险由现有数据实时推导：逾期任务、延期节点、逾期未闭环问题、未排期任务；不新增数据字段
-- 动态从任务的 `createdAt` / `completedAt`、节点进展、问题进展聚合，取最近 30 天前 6 条
+- 动态从任务的 `createdAt` / `completedAt`、节点进展、问题进展聚合，取最近 30 天前 3 条
 - 概览页签是 `ViewMode = 'overview'`，和其他项目视图一样持久化到项目上
 
 ### 6.17 全局搜索 / 命令面板
@@ -510,6 +511,14 @@ WebView2 缓存单独处理：优先 `<便携目录>/webview-data`，其次 `%LO
 - 暗色主题下通过 Tauri `getCurrentWindow().setTheme('dark')` 同步 Windows 原生标题栏
 - 需要 `core:window:allow-set-theme` 权限；主题为「跟随系统」时传 `null`，由系统决定
 - CSS 的 `.topbar` 在暗色下使用纯 `#1c1c1e`，和原生标题栏、主背景保持一致
+
+### 6.19 已完成任务归档
+
+- `Task.archivedAt` 记录归档时间；只有已完成任务允许归档，取消完成时自动清空
+- `archiveTask` / `unarchiveTask` 是独立 store 动作；归档不删除任务，也不影响周报历史
+- `groupTasks()` / `tasksOfColumn()` 过滤 `archivedAt`，所以项目看板/列表的完成列不再显示
+- `smartTasks('done')` 排除归档；新增 `smartTasks('archived')` 和侧栏「已归档」用于恢复
+- 任务卡、列表行和任务详情都提供归档/恢复入口；归档后任务从当前完成列消失
 
 ---
 
@@ -584,8 +593,8 @@ npx tauri build                      # exe + NSIS 安装包
 | 产物 | 路径 | 说明 |
 |---|---|---|
 | 免安装 exe | `src-tauri/target/release/workbench.exe` | 约 7 MB |
-| 安装包 | `.../bundle/nsis/Workbench_0.6.0_x64-setup.exe` | 当前用户安装，无需管理员 |
-| 便携包 | `dist-portable/Workbench-Portable-0.6.0.zip` | exe + `portable.txt` + 说明 |
+| 安装包 | `.../bundle/nsis/Workbench_0.6.1_x64-setup.exe` | 当前用户安装，无需管理员 |
+| 便携包 | `dist-portable/Workbench-Portable-0.6.1.zip` | exe + `portable.txt` + 说明 |
 
 图标由 `scripts/make_icons.py` 生成（超椭圆 + 渐变 + 对勾），覆盖 16–512 多尺寸与 ico。
 
@@ -595,7 +604,7 @@ npx tauri build                      # exe + NSIS 安装包
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 纯逻辑 | vitest（17 个文件 / 141 项） | 排序、日期、智能视图、工时、周期规则、周期预告、概览、搜索、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
+| 纯逻辑 | vitest（17 个文件 / 143 项） | 排序、日期、智能视图、工时、周期规则、周期预告、概览、搜索、归档、周报、周报 Markdown、系统列、节点、问题、xlsx、store 动作 |
 | 类型 | `tsc --noEmit`（strict） | 全量 |
 | 构建 | `vite build` + `cargo check` | 每次发版 |
 | 界面 | Win32 自动化冒烟（截图） | 视图切换、拖拽、存盘、暗色、关窗 |
@@ -687,4 +696,4 @@ npx tauri build                      # exe + NSIS 安装包
 
 ---
 
-*Workbench 0.6.0 · 技术方案 · 2026-12-06*
+*Workbench 0.6.1 · 技术方案 · 2026-12-06*

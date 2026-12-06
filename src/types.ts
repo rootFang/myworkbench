@@ -1,7 +1,7 @@
 export type Priority = 0 | 1 | 2 | 3 // 无 / 低 / 中 / 高
 export type ViewMode = 'overview' | 'board' | 'list' | 'calendar' | 'milestones' | 'issues'
 export type Theme = 'system' | 'light' | 'dark'
-export type SmartView = 'inbox' | 'today' | 'upcoming' | 'done'
+export type SmartView = 'inbox' | 'today' | 'upcoming' | 'done' | 'archived'
 
 /** 项目：任务的第一层容器，决定列与视图，也是周报的汇总维度。 */
 export interface Project {
@@ -63,6 +63,8 @@ export interface Task {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  /** 已完成任务被归档的时间；归档后从项目看板/列表的已完成列隐藏 */
+  archivedAt: string | null
   /** 周期规则；完成后规则会转移到下一次任务 */
   repeat: RepeatRule | null
   /** 同一周期系列的任务共享该 ID，便于追溯历史 */

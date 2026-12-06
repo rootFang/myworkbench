@@ -14,7 +14,7 @@ export function sortedColumns(ws: Workspace, projectId: string): Column[] {
 }
 
 export function tasksOfColumn(ws: Workspace, columnId: string): Task[] {
-  return sortByOrder(ws.tasks.filter((t) => t.columnId === columnId))
+  return sortByOrder(ws.tasks.filter((t) => t.columnId === columnId && !t.archivedAt))
 }
 
 /** 项目下按列分组的任务，列顺序与列内顺序都已排好。 */
@@ -22,7 +22,7 @@ export function groupTasks(ws: Workspace, projectId: string): Record<string, Tas
   const groups: Record<string, Task[]> = {}
   for (const column of sortedColumns(ws, projectId)) groups[column.id] = []
   for (const task of ws.tasks) {
-    if (task.projectId !== projectId) continue
+    if (task.projectId !== projectId || task.archivedAt) continue
     const bucket = groups[task.columnId]
     if (bucket) bucket.push(task)
   }
@@ -70,8 +70,13 @@ export function smartTasks(ws: Workspace, view: SmartView): Task[] {
         .sort(byDueThenPriority)
     case 'done':
       return ws.tasks
-        .filter((t) => Boolean(t.completedAt))
+        .filter((t) => Boolean(t.completedAt) && !t.archivedAt)
         .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
+        .slice(0, 300)
+    case 'archived':
+      return ws.tasks
+        .filter((t) => Boolean(t.completedAt) && Boolean(t.archivedAt))
+        .sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''))
         .slice(0, 300)
   }
 }
@@ -112,7 +117,9 @@ export function smartCount(ws: Workspace, view: SmartView): number {
           (t.dueDate as string) <= horizon,
       ).length
     case 'done':
-      return ws.tasks.filter((t) => Boolean(t.completedAt)).length
+      return ws.tasks.filter((t) => Boolean(t.completedAt) && !t.archivedAt).length
+    case 'archived':
+      return ws.tasks.filter((t) => Boolean(t.completedAt) && Boolean(t.archivedAt)).length
   }
 }
 

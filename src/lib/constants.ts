@@ -19,6 +19,7 @@ export const SMART_LABEL: Record<SmartView, string> = {
   today: '今天',
   upcoming: '最近 7 天',
   done: '已完成',
+  archived: '已归档',
 }
 
 export const SMART_ICON: Record<SmartView, string> = {
@@ -26,6 +27,7 @@ export const SMART_ICON: Record<SmartView, string> = {
   today: '📅',
   upcoming: '🗓️',
   done: '✅',
+  archived: '📦',
 }
 
 export const VIEW_LABEL: Record<ViewMode, string> = {

@@ -25,6 +25,8 @@ function DrawerInner({ taskId }: { taskId: string }) {
   const updateTask = useStore((s) => s.updateTask)
   const moveTask = useStore((s) => s.moveTask)
   const deleteTask = useStore((s) => s.deleteTask)
+  const archiveTask = useStore((s) => s.archiveTask)
+  const unarchiveTask = useStore((s) => s.unarchiveTask)
   const createTaskFromDraft = useStore((s) => s.createTaskFromDraft)
   const closeDrawer = useStore((s) => s.closeDrawer)
   const askConfirm = useStore((s) => s.askConfirm)
@@ -342,21 +344,36 @@ function DrawerInner({ taskId }: { taskId: string }) {
               <span className="drawer-error">{error}</span>
             ) : (
               !isNew && (
-                <button
-                  type="button"
-                  className="btn danger-ghost"
-                  onClick={() =>
-                    askConfirm({
-                      title: '删除任务？',
-                      message: `「${task.title || '未命名任务'}」将被永久删除。`,
-                      confirmText: '删除任务',
-                      danger: true,
-                      onConfirm: () => deleteTask(task.id),
-                    })
-                  }
-                >
-                  删除任务
-                </button>
+                <>
+                  {task.completedAt && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => {
+                        if (task.archivedAt) unarchiveTask(task.id)
+                        else archiveTask(task.id)
+                        closeDrawer()
+                      }}
+                    >
+                      {task.archivedAt ? '恢复到已完成' : '归档'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn danger-ghost"
+                    onClick={() =>
+                      askConfirm({
+                        title: '删除任务？',
+                        message: `「${task.title || '未命名任务'}」将被永久删除。`,
+                        confirmText: '删除任务',
+                        danger: true,
+                        onConfirm: () => deleteTask(task.id),
+                      })
+                    }
+                  >
+                    删除任务
+                  </button>
+                </>
               )
             )}
           </div>

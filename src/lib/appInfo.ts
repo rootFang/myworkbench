@@ -1,8 +1,9 @@
-export const APP_VERSION = '0.6.0'
+export const APP_VERSION = '0.6.1'
 export const RELEASE_DATE = '2026-12-06'
 export const APP_AUTHOR = '玉逍遥'
 
 export const CHANGELOG: string[] = [
+  '已完成任务支持归档：归档后从项目看板/列表的已完成列隐藏，可从侧栏「已归档」恢复',
   '新增全局搜索 / 命令面板：Ctrl+K 搜索任务、节点、问题，或直接执行跳转命令',
   '新增项目「概览」页：KPI、本周重点、关键节点、风险提醒、项目动态和工作量分布',
   '暗色主题下同步 Windows 原生标题栏颜色，顶部标题栏与主界面保持同样的黑色',

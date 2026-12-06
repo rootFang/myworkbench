@@ -25,6 +25,7 @@ function TaskRow({ task, tags }: { task: Task; tags: Tag[] }) {
   })
   const openDrawer = useStore((s) => s.openDrawer)
   const toggleComplete = useStore((s) => s.toggleComplete)
+  const archiveTask = useStore((s) => s.archiveTask)
   const due = dueInfo(task)
   const taskTags = tags.filter((t) => task.tagIds.includes(t.id))
 
@@ -84,6 +85,19 @@ function TaskRow({ task, tags }: { task: Task; tags: Tag[] }) {
         </span>
       )}
       <span className={`due ${due?.tone ?? 'none'}`}>{due?.text ?? ''}</span>
+      {task.completedAt && (
+        <button
+          type="button"
+          className="row-archive"
+          title="归档这条已完成任务"
+          onClick={(event) => {
+            event.stopPropagation()
+            archiveTask(task.id)
+          }}
+        >
+          归档
+        </button>
+      )}
     </div>
   )
 }
@@ -160,6 +174,7 @@ const EMPTY_TEXT: Record<SmartView, string> = {
   today: '今天没有到期任务，喘口气吧。',
   upcoming: '接下来 7 天没有排期任务。',
   done: '还没有完成的任务。',
+  archived: '还没有归档任务。',
 }
 
 /** 收件箱顶部的逾期提示：任务已被自动移到「逾期任务」列。 */
@@ -253,6 +268,8 @@ export function SmartListView({ view }: { view: SmartView }) {
   const ws = useStore((s) => s.ws)
   const openDrawer = useStore((s) => s.openDrawer)
   const toggleComplete = useStore((s) => s.toggleComplete)
+  const archiveTask = useStore((s) => s.archiveTask)
+  const unarchiveTask = useStore((s) => s.unarchiveTask)
   const tasks = smartTasks(ws, view)
   const overdue = view === 'inbox' ? overdueTasks(ws) : []
   const started = view === 'inbox' ? startedTodayTasks(ws) : []
@@ -321,6 +338,32 @@ export function SmartListView({ view }: { view: SmartView }) {
               </span>
             )}
             <span className={`due ${due?.tone ?? 'none'}`}>{due?.text ?? ''}</span>
+            {view === 'done' && (
+              <button
+                type="button"
+                className="row-archive"
+                title="归档这条已完成任务"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  archiveTask(task.id)
+                }}
+              >
+                归档
+              </button>
+            )}
+            {view === 'archived' && (
+              <button
+                type="button"
+                className="row-archive is-restore"
+                title="恢复到已完成"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  unarchiveTask(task.id)
+                }}
+              >
+                恢复
+              </button>
+            )}
           </div>
         )
       })}

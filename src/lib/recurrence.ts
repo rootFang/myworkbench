@@ -92,6 +92,7 @@ export function materializeRecurring(ws: Workspace, today = todayISO()): Workspa
       startedAt: null,
       dueDate: current,
       completedAt: null,
+      archivedAt: null,
       repeat: latest.repeat,
       seriesId: key,
       createdAt: now,

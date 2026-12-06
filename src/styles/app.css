@@ -871,6 +871,49 @@ html[data-theme='dark'] .task-card:hover {
   border-color: var(--success);
 }
 
+.card-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.card-archive {
+  padding: 1px 2px;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font-size: 9px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.card-archive:hover {
+  color: var(--accent);
+}
+
+.row-archive {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.row-archive:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.row-archive.is-restore {
+  color: var(--text-muted);
+}
+
 /* ---------------- 列表视图 ---------------- */
 
 .list-view,

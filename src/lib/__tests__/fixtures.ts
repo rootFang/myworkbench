@@ -27,6 +27,7 @@ export function makeWorkspace(): Workspace {
     createdAt: now,
     updatedAt: now,
     completedAt: null as string | null,
+    archivedAt: null as string | null,
     repeat: null as Workspace['tasks'][number]['repeat'],
     seriesId: null as string | null,
   }

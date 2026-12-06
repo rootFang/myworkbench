@@ -70,6 +70,7 @@ export function createSeedWorkspace(): Workspace {
     createdAt: now,
     updatedAt: now,
     completedAt: null as string | null,
+    archivedAt: null as string | null,
     repeat: null as Task['repeat'],
     seriesId: null as string | null,
   }

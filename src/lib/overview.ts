@@ -242,7 +242,9 @@ export function buildProjectOverview(
   activities.sort((a, b) => b.at.localeCompare(a.at))
 
   const columns = sortedColumns(ws, projectId)
-  const counts = columns.map((column) => tasks.filter((task) => task.columnId === column.id).length)
+  const counts = columns.map((column) =>
+    tasks.filter((task) => task.columnId === column.id && !task.archivedAt).length,
+  )
   const max = Math.max(1, ...counts)
   const workload = columns.map((column, index) => ({
     columnId: column.id,

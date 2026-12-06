@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWorkspace } from '../../lib/__tests__/fixtures'
 import { todayISO, toISODate } from '../../lib/dates'
 import { materializeRecurring, projectedOccurrences } from '../../lib/recurrence'
+import { smartCount, smartTasks } from '../../lib/selectors'
 import { useStore } from '../workspace'
 
 vi.mock('../../lib/persistence', () => ({
@@ -35,6 +36,28 @@ describe('workspace store', () => {
     expect(task('t1')?.columnId).toBe('c3')
     expect(task('t1')?.completedAt).not.toBeNull()
     expect(columnTasks('c3')[0]).toBe('t1')
+  })
+
+  it('归档已完成任务后从完成列表隐藏，可恢复', () => {
+    expect(smartTasks(state().ws, 'done').map((t) => t.id)).toContain('t6')
+    expect(state().archiveTask('t6')).toBe(true)
+    expect(task('t6')?.archivedAt).not.toBeNull()
+    expect(smartTasks(state().ws, 'done').some((t) => t.id === 't6')).toBe(false)
+    expect(smartTasks(state().ws, 'archived').map((t) => t.id)).toContain('t6')
+    expect(smartCount(state().ws, 'archived')).toBe(1)
+    expect(state().archiveTask('t1')).toBe(false)
+
+    expect(state().unarchiveTask('t6')).toBe(true)
+    expect(task('t6')?.archivedAt).toBeNull()
+    expect(smartTasks(state().ws, 'done').map((t) => t.id)).toContain('t6')
+  })
+
+  it('取消完成会同时清除归档状态', () => {
+    expect(state().archiveTask('t6')).toBe(true)
+    state().toggleComplete('t6')
+    expect(task('t6')?.completedAt).toBeNull()
+    expect(task('t6')?.archivedAt).toBeNull()
+    expect(task('t6')?.columnId).toBe('c1')
   })
 
   it('从完成列拖出会清除完成状态', () => {

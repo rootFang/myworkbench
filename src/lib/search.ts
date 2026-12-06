@@ -49,6 +49,7 @@ export function searchWorkspace(ws: Workspace, rawQuery: string, limit = 6): Sea
   const tags = new Map(ws.tags.map((tag) => [tag.id, tag.name]))
 
   const tasks = ws.tasks
+    .filter((task) => !task.archivedAt)
     .map((task) => {
       const project = projects.get(task.projectId) ?? '未知项目'
       const due = dueInfo(task)

@@ -46,6 +46,7 @@ const SMART_COMMANDS: { view: SmartView; label: string }[] = [
   { view: 'today', label: '今天' },
   { view: 'upcoming', label: '最近 7 天' },
   { view: 'done', label: '已完成' },
+  { view: 'archived', label: '已归档' },
 ]
 
 const THEME_LABEL: Record<Theme, string> = {
