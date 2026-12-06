@@ -10,3 +10,9 @@
 - 编译命令：
   `cargo build --release --features tauri/custom-protocol`（在 `src-tauri` 目录下）。
   普通 `cargo build --release` 会加载 devUrl，运行时报 localhost 拒绝连接。
+
+## Git 与 GitHub
+
+- **不要主动 push GitHub。** 只有用户明确说「推送 GitHub / 上传 GitHub / push」时，才执行
+  `git push`、创建 GitHub Release 或上传仓库。
+- 本地提交（`git commit`）可以正常做；本条只限制推送和上传。
