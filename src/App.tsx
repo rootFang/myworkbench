@@ -26,11 +26,26 @@ import type { Project, SmartView } from './types'
 
 function SmartHeader({ view }: { view: SmartView }) {
   const count = useStore((s) => smartCount(s.ws, view))
+  const openSearch = useStore((s) => s.openSearch)
   return (
     <header className="topbar">
       <div className="topbar-title">
         <h1>{SMART_LABEL[view]}</h1>
         <span className="muted">{count} 条</span>
+      </div>
+      <div className="topbar-actions">
+        <button
+          type="button"
+          className="icon-btn topbar-search"
+          onClick={openSearch}
+          title="全局搜索（Ctrl+K）"
+          aria-label="全局搜索"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <circle cx="8.7" cy="8.7" r="5.2" />
+            <path d="m12.6 12.6 4 4" strokeLinecap="round" />
+          </svg>
+        </button>
       </div>
     </header>
   )
